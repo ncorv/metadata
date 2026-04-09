@@ -1,0 +1,63 @@
+<div>
+  <.simple_form
+    for={@form}
+    id={"hypervisor-form-#{@id}"}
+    phx-target={@myself}
+    phx-change="validate"
+    phx-submit="save"
+  >
+    <%!-- MAC is editable only on create; readonly on edit --%>
+    <div :if={@action == :new}>
+      <.input
+        field={@form[:mac]}
+        type="text"
+        label="MAC Address (PXE boot MAC)"
+        placeholder="aa:bb:cc:dd:ee:ff"
+      />
+    </div>
+    <div :if={@action == :edit} style="margin-bottom: 1rem;">
+      <label style="display: block; font-weight: 500; margin-bottom: 0.25rem;">MAC Address</label>
+      <div style="font-family: monospace; padding: 0.5rem; background: var(--color-bg-muted, #f5f5f5); border-radius: 4px;">
+        {@hypervisor.mac}
+      </div>
+      <input type="hidden" name="hypervisor[mac]" value={@hypervisor.mac} />
+    </div>
+
+    <.input field={@form[:label]} type="text" label="Label (optional)" placeholder="e.g. prod-kvm-01" />
+
+    <.input
+      field={@form[:ip_address]}
+      type="text"
+      label="IP Address"
+      placeholder="192.168.1.10"
+    />
+
+    <.input
+      field={@form[:ssh_username]}
+      type="text"
+      label="SSH Username"
+      placeholder="root"
+    />
+
+    <div>
+      <.input
+        field={@form[:ssh_private_key]}
+        type="textarea"
+        label="SSH Private Key (PEM)"
+        placeholder={"-----BEGIN OPENSSH PRIVATE KEY-----\n...\n-----END OPENSSH PRIVATE KEY-----"}
+        rows="8"
+        style="font-family: monospace; font-size: 0.8125rem;"
+      />
+      <p :if={@action == :edit and @has_existing_key} style="font-size: 0.8125rem; color: var(--color-text-muted); margin-top: 0.25rem;">
+        A key is already on file. Leave blank to keep it, or paste a new key to replace it.
+      </p>
+    </div>
+
+    <:actions>
+      <.link patch={@patch} class="btn btn-outline">Cancel</.link>
+      <button type="submit" class="btn btn-primary">
+        {if @action == :new, do: "Add Hypervisor", else: "Save Changes"}
+      </button>
+    </:actions>
+  </.simple_form>
+</div>

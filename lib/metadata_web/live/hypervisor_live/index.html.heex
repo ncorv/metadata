@@ -1,0 +1,70 @@
+<div :if={@live_action in [:new, :edit]} class="card" style="margin-bottom: 1rem;">
+  <div class="card-header">
+    {if @live_action == :new, do: "Add Hypervisor", else: "Edit Hypervisor"}
+  </div>
+  <div class="card-body">
+    <.live_component
+      module={MetadataWeb.HypervisorLive.FormComponent}
+      id={@hypervisor.mac || :new}
+      hypervisor={@hypervisor}
+      action={@live_action}
+      patch={~p"/dashboard/hypervisors"}
+    />
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+    <span>Hypervisors</span>
+    <a class="btn btn-primary" phx-click={JS.patch(~p"/dashboard/hypervisors/new")}>Add Hypervisor</a>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>MAC</th>
+        <th>Label</th>
+        <th>IP Address</th>
+        <th>SSH User</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr :for={hv <- @hypervisors} id={"hypervisor-#{hv.mac}"}>
+        <td>
+          <.link navigate={~p"/dashboard/hypervisors/#{hv.mac}"} style="font-family: monospace;">
+            {hv.mac}
+          </.link>
+        </td>
+        <td>{hv.label || "-"}</td>
+        <td style="font-family: monospace;">{hv.ip_address}</td>
+        <td>{hv.ssh_username}</td>
+        <td>
+          <div class="btn-group">
+            <.link navigate={~p"/dashboard/hypervisors/#{hv.mac}"} class="btn btn-outline btn-sm">
+              View
+            </.link>
+            <a
+              class="btn btn-outline btn-sm"
+              phx-click={JS.patch(~p"/dashboard/hypervisors/#{hv.mac}/edit")}
+            >
+              Edit
+            </a>
+            <button
+              class="btn btn-danger btn-sm"
+              phx-click="delete"
+              phx-value-mac={hv.mac}
+              data-confirm="Delete this hypervisor?"
+            >
+              Delete
+            </button>
+          </div>
+        </td>
+      </tr>
+      <tr :if={@hypervisors == []}>
+        <td colspan="5" style="text-align: center; color: var(--color-text-muted); padding: 2rem;">
+          No hypervisors registered yet. Add one to get started.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>

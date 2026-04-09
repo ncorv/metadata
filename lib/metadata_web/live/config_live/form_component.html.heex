@@ -1,0 +1,50 @@
+    <div>
+      <form id="config-form" phx-target={@myself} phx-submit="save">
+
+        <%!-- MAC Address --%>
+        <%= if @action == :new do %>
+          <div class="yaml-mac-field">
+            <label class="form-label">MAC Address</label>
+            <input
+              type="text"
+              name="config[mac]"
+              placeholder="e.g. aa:bb:cc:dd:ee:ff"
+              class="form-input"
+              style="max-width: 280px; font-family: monospace;"
+              autocomplete="off"
+            />
+          </div>
+        <% else %>
+          <input type="hidden" name="config[mac]" value={@config.mac} />
+        <% end %>
+
+        <%!-- Server-side validation / save errors --%>
+        <%= if @yaml_error do %>
+          <div class="flash flash-error" style="margin-bottom: 0.75rem;">
+            {@yaml_error}
+          </div>
+        <% end %>
+
+        <%!-- YAML Editor (rendered and controlled by YamlEditor JS hook).      --%>
+        <%!-- phx-update="ignore" prevents LiveView from resetting the hidden    --%>
+        <%!-- input; the JS hook keeps it current on every keystroke.            --%>
+        <div
+          id={"yaml-editor-#{@id}"}
+          class="yaml-editor-wrapper"
+          phx-hook="YamlEditor"
+          data-initial-yaml={@initial_yaml}
+          phx-update="ignore"
+        >
+          <input type="hidden" name="config[yaml_content]" id="yaml-content-input" value="" />
+        </div>
+
+        <%!-- Actions --%>
+        <div class="yaml-form-actions">
+          <button type="submit" class="btn btn-primary" phx-disable-with="Saving...">
+            {if @action == :new, do: "Create Config", else: "Save Config"}
+          </button>
+          <a class="btn btn-outline" href={@patch}>Cancel</a>
+        </div>
+
+      </form>
+    </div>

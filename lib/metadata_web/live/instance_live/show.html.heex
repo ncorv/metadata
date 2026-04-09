@@ -1,0 +1,52 @@
+<.back navigate={~p"/dashboard/instances"} />
+
+<div class="page-header">
+  <h1>Instance: <span style="font-family: monospace;">{@instance.config_mac}</span></h1>
+  <div class="btn-group">
+    <.link navigate={~p"/dashboard/instances/#{@instance.config_mac}/edit"} class="btn btn-primary btn-sm">Edit</.link>
+    <button class="btn btn-warning btn-sm" phx-click="reset" data-confirm="Reset?">Reset</button>
+    <button class="btn btn-danger btn-sm" phx-click="delete" data-confirm="Delete?">Delete</button>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom: 1rem;">
+  <div class="card-header">Details</div>
+  <div class="card-body">
+    <div class="detail-grid">
+      <div class="detail-label">MAC</div>
+      <div class="detail-value" style="font-family: monospace;">{@instance.config_mac}</div>
+      <div class="detail-label">Hostname</div>
+      <div class="detail-value">{(@config && @config.hostname) || "-"}</div>
+      <div class="detail-label">Distro</div>
+      <div class="detail-value">{@instance.distro}</div>
+      <div class="detail-label">Image URL</div>
+      <div class="detail-value">{@instance.image_url}</div>
+      <div class="detail-label">Status</div>
+      <div class="detail-value"><span class={"status status-#{@instance.status}"}>{@instance.status}</span></div>
+      <div class="detail-label">Provision Stage</div>
+      <div class="detail-value">{@instance.provision_stage || "-"}</div>
+      <div class="detail-label">Created</div>
+      <div class="detail-value">{@instance.inserted_at}</div>
+      <div class="detail-label">Updated</div>
+      <div class="detail-value">{@instance.updated_at}</div>
+    </div>
+  </div>
+</div>
+
+<div :if={@tracker_status} class="card">
+  <div class="card-header">Tracker Process</div>
+  <div class="card-body">
+    <div class="detail-grid">
+      <div class="detail-label">Stage</div>
+      <div class="detail-value">{@tracker_status.stage}</div>
+      <div class="detail-label">Waiting For</div>
+      <div class="detail-value">{@tracker_status.waiting_for}</div>
+      <div class="detail-label">Stuck For</div>
+      <div class="detail-value">{format_ms(@tracker_status.stuck_for_ms)}</div>
+      <div class="detail-label">Attempts</div>
+      <div class="detail-value">{@tracker_status.attempts}</div>
+      <div class="detail-label">Events</div>
+      <div class="detail-value">{@tracker_status.event_count}</div>
+    </div>
+  </div>
+</div>

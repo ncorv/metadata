@@ -1,0 +1,147 @@
+<.back navigate={~p"/dashboard/hypervisors"} />
+
+<div class="page-header">
+  <h1>
+    {if @hypervisor.label, do: @hypervisor.label, else: "Hypervisor"}
+    <span style="font-family: monospace; font-size: 0.875rem; color: var(--color-text-muted); margin-left: 0.5rem;">
+      {@hypervisor.mac}
+    </span>
+  </h1>
+  <div class="btn-group">
+    <.link navigate={~p"/dashboard/hypervisors/#{@hypervisor.mac}/edit"} class="btn btn-primary btn-sm">
+      Edit
+    </.link>
+    <button class="btn btn-danger btn-sm" phx-click="delete" data-confirm="Delete this hypervisor?">
+      Delete
+    </button>
+  </div>
+</div>
+
+<%!-- Hypervisor Info --%>
+<div class="card" style="margin-bottom: 1rem;">
+  <div class="card-header">Hypervisor Info</div>
+  <div class="card-body">
+    <div class="detail-grid">
+      <div class="detail-label">MAC</div>
+      <div class="detail-value" style="font-family: monospace;">{@hypervisor.mac}</div>
+      <div class="detail-label">Label</div>
+      <div class="detail-value">{@hypervisor.label || "-"}</div>
+      <div class="detail-label">IP Address</div>
+      <div class="detail-value" style="font-family: monospace;">{@hypervisor.ip_address}</div>
+      <div class="detail-label">SSH Username</div>
+      <div class="detail-value" style="font-family: monospace;">{@hypervisor.ssh_username}</div>
+      <div class="detail-label">SSH Key</div>
+      <div class="detail-value" style="color: var(--color-text-muted);">
+        {if @hypervisor.ssh_private_key, do: "Key on file", else: "No key stored"}
+      </div>
+    </div>
+  </div>
+</div>
+
+<%!-- Virtual Machines --%>
+<div class="card">
+  <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+    <span>Virtual Machines</span>
+    <button
+      class="btn btn-outline btn-sm"
+      phx-click="refresh_vms"
+      disabled={@vm_list == :loading}
+    >
+      {if @vm_list == :loading, do: "Loading…", else: "Refresh"}
+    </button>
+  </div>
+
+  <%!-- Loading state --%>
+  <div :if={@vm_list == :loading} style="padding: 2rem; text-align: center; color: var(--color-text-muted);">
+    <span>Connecting to hypervisor…</span>
+  </div>
+
+  <%!-- Error state --%>
+  <div :if={match?({:error, _}, @vm_list)} style="padding: 1rem;">
+    <div class="alert alert-error" style="display: flex; justify-content: space-between; align-items: center;">
+      <span>
+        <strong>Could not fetch VM list:</strong>
+        {elem(@vm_list, 1)}
+      </span>
+      <button class="btn btn-outline btn-sm" phx-click="refresh_vms">Retry</button>
+    </div>
+  </div>
+
+  <%!-- Empty state --%>
+  <div :if={match?({:ok, []}, @vm_list)} style="padding: 2rem; text-align: center; color: var(--color-text-muted);">
+    No virtual machines found on this hypervisor.
+  </div>
+
+  <%!-- VM table --%>
+  <table :if={match?({:ok, [_ | _]}, @vm_list)}>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>State</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr :for={vm <- elem(@vm_list, 1)}>
+        <td style="font-family: monospace; color: var(--color-text-muted);">{vm.id}</td>
+        <td style="font-family: monospace;">
+          <.link navigate={~p"/dashboard/hypervisors/#{@mac}/vms/#{vm.name}"}>
+            {vm.name}
+          </.link>
+        </td>
+        <td>
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <span style={"width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: #{vm_state_color(vm.css_class)}; flex-shrink: 0;"}></span>
+            <span class={"status status-#{vm.css_class}"}>{vm.display_state}</span>
+          </div>
+        </td>
+        <td>
+          <div class="btn-group">
+            <button
+              class="btn btn-outline btn-sm"
+              phx-click="vm_action"
+              phx-value-vm={vm.name}
+              phx-value-action="shutdown"
+              disabled={vm.css_class != "running" or MapSet.member?(@vm_busy, vm.name)}
+              title="Graceful Shutdown"
+            >
+              Shutdown
+            </button>
+            <button
+              class="btn btn-danger btn-sm"
+              phx-click="vm_action"
+              phx-value-vm={vm.name}
+              phx-value-action="force_off"
+              disabled={vm.css_class == "stopped" or MapSet.member?(@vm_busy, vm.name)}
+              data-confirm={"Force off #{vm.name}? This is an immediate power cut."}
+              title="Force Off (no ACPI)"
+            >
+              Force Off
+            </button>
+            <button
+              class="btn btn-outline btn-sm"
+              phx-click="vm_action"
+              phx-value-vm={vm.name}
+              phx-value-action="restart"
+              disabled={vm.css_class != "running" or MapSet.member?(@vm_busy, vm.name)}
+              title="Restart"
+            >
+              Restart
+            </button>
+            <button
+              class="btn btn-primary btn-sm"
+              phx-click="vm_action"
+              phx-value-vm={vm.name}
+              phx-value-action="start"
+              disabled={vm.css_class != "stopped" or MapSet.member?(@vm_busy, vm.name)}
+              title="Power On"
+            >
+              Power On
+            </button>
+          </div>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>

@@ -1,0 +1,74 @@
+<div class="page-header">
+  <h1>Dashboard</h1>
+</div>
+
+<%!-- Stats Cards --%>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem;">
+  <div class="card">
+    <div class="card-body" style="text-align: center;">
+      <div style="font-size: 2rem; font-weight: 700; color: var(--color-primary);">{@stats.total_configs}</div>
+      <div style="font-size: 0.8125rem; color: var(--color-text-muted);">Configs</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-body" style="text-align: center;">
+      <div style="font-size: 2rem; font-weight: 700; color: var(--color-created);">{@stats.created}</div>
+      <div style="font-size: 0.8125rem; color: var(--color-text-muted);">Created</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-body" style="text-align: center;">
+      <div style="font-size: 2rem; font-weight: 700; color: var(--color-provisioned);">{@stats.provisioned}</div>
+      <div style="font-size: 0.8125rem; color: var(--color-text-muted);">Provisioned</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-body" style="text-align: center;">
+      <div style="font-size: 2rem; font-weight: 700; color: var(--color-deployed);">{@stats.deployed}</div>
+      <div style="font-size: 0.8125rem; color: var(--color-text-muted);">Deployed</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-body" style="text-align: center;">
+      <div style="font-size: 2rem; font-weight: 700; color: var(--color-error);">{@stats.error}</div>
+      <div style="font-size: 0.8125rem; color: var(--color-text-muted);">Error</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-body" style="text-align: center;">
+      <div style="font-size: 2rem; font-weight: 700; color: var(--color-info);">{@stats.active_trackers}</div>
+      <div style="font-size: 0.8125rem; color: var(--color-text-muted);">Active Trackers</div>
+    </div>
+  </div>
+</div>
+
+<%!-- Active Trackers --%>
+<div :if={@trackers != []} class="card" style="margin-bottom: 1rem;">
+  <div class="card-header">Active Provisioning Trackers</div>
+  <div class="card-body">
+    <table>
+      <thead>
+        <tr><th>MAC</th><th>Stage</th><th>Waiting For</th><th>Duration</th><th>Attempts</th></tr>
+      </thead>
+      <tbody>
+        <tr :for={t <- @trackers}>
+          <td style="font-family: monospace;">
+            <.link navigate={~p"/dashboard/instances/#{t.mac}"}>{t.mac}</.link>
+          </td>
+          <td><span class="status status-created">{t.stage}</span></td>
+          <td>{t.waiting_for}</td>
+          <td>{format_ms(t.stuck_for_ms)}</td>
+          <td>{t.attempts}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%!-- Quick Links --%>
+<div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+  <.link navigate={~p"/dashboard/instances"} class="btn btn-primary">Manage Instances</.link>
+  <.link navigate={~p"/dashboard/configs"} class="btn btn-primary">Manage Configs</.link>
+  <.link navigate={~p"/dashboard/provisioning"} class="btn btn-outline">Provisioning Live</.link>
+  <a class="btn btn-outline" href="/swaggerui" target="_blank">API Docs</a>
+</div>

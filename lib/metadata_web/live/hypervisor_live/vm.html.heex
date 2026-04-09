@@ -1,0 +1,290 @@
+<.back navigate={~p"/dashboard/hypervisors/#{@mac}"} />
+
+<div class="page-header">
+  <h1>
+    <span style="color: var(--color-text-muted); font-weight: 400;">VM /</span>
+    <span style="font-family: monospace;">{@vm_name}</span>
+  </h1>
+  <button
+    class="btn btn-outline btn-sm"
+    phx-click="refresh_xml"
+    disabled={@xml_state == :loading}
+  >
+    {if @xml_state == :loading, do: "Loading…", else: "Refresh"}
+  </button>
+</div>
+
+<%!-- Loading --%>
+<div
+  :if={@xml_state == :loading}
+  class="card"
+  style="padding: 2rem; text-align: center; color: var(--color-text-muted);"
+>
+  Fetching domain XML from hypervisor…
+</div>
+
+<%!-- SSH/fetch error --%>
+<div :if={match?({:error, _}, @xml_state)} class="card" style="padding: 1rem;">
+  <div class="alert alert-error">
+    <strong>Could not fetch XML:</strong> {elem(@xml_state, 1)}
+  </div>
+</div>
+
+<%!-- Content (only when XML loaded) --%>
+<div :if={match?({:ok, _}, @xml_state)}>
+
+  <%!-- Vital Stats Card --%>
+  <div class="card" style="margin-bottom: 1rem;">
+    <div class="card-header">VM Overview</div>
+    <div class="card-body">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+        <%!-- Memory --%>
+        <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+          <span style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted);">
+            Memory
+          </span>
+          <span style="font-size: 1.25rem; font-weight: 600; font-family: monospace;">
+            {format_memory(@vm_stats && @vm_stats.memory_mb)}
+          </span>
+        </div>
+        <%!-- vCPUs --%>
+        <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+          <span style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted);">
+            vCPUs
+          </span>
+          <span style="font-size: 1.25rem; font-weight: 600; font-family: monospace;">
+            {(@vm_stats && @vm_stats.vcpus) || "..."}
+          </span>
+        </div>
+        <%!-- Disks --%>
+        <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+          <span style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted);">
+            Disks
+          </span>
+          <span style="font-size: 1.25rem; font-weight: 600; font-family: monospace;">
+            {(@vm_stats && @vm_stats.disk_count) || "..."}
+          </span>
+        </div>
+        <%!-- NICs --%>
+        <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+          <span style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted);">
+            Network
+          </span>
+          <div>
+            <span style="font-size: 1.25rem; font-weight: 600; font-family: monospace;">
+              {length((@vm_stats && @vm_stats.nics) || [])}
+            </span>
+            <span style="font-size: 0.875rem; color: var(--color-text-muted);">
+              {if length((@vm_stats && @vm_stats.nics) || []) == 1, do: " NIC", else: " NICs"}
+            </span>
+          </div>
+          <div
+            :for={mac <- (@vm_stats && @vm_stats.nics) || []}
+            style="font-size: 0.75rem; font-family: monospace; color: var(--color-text-muted);"
+          >
+            {mac}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <%!-- VNC Console Card --%>
+  <div class="card" style="margin-bottom: 1rem;">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;">
+      <%!-- Toggle area --%>
+      <div
+        style="display: flex; align-items: center; gap: 0.75rem; cursor: pointer; flex: 1; min-width: 0;"
+        phx-click="toggle_vnc"
+      >
+        <span>VNC Console</span>
+        <span
+          :if={match?({:ok, _}, @display_state)}
+          style="font-size: 0.75rem; font-family: monospace; color: var(--color-text-muted); font-weight: 400;"
+        >
+          {elem(@display_state, 1)}
+        </span>
+        <span
+          :if={match?({:error, _}, @display_state)}
+          style="font-size: 0.75rem; color: var(--color-danger); font-weight: 400;"
+        >
+          No display
+        </span>
+        <span style="font-size: 0.75rem; color: var(--color-text-muted);">
+          {if @show_vnc, do: "▲", else: "▼"}
+        </span>
+      </div>
+      <%!-- Power controls --%>
+      <% css_class = if match?({:ok, _}, @vm_state), do: elem(@vm_state, 1), else: nil %>
+      <div style="display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0;">
+        <span
+          :if={css_class}
+          style={"width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; background: #{vm_state_color(css_class)};"}
+          title={css_class}
+        />
+        <div class="btn-group">
+          <button
+            class="btn btn-outline btn-sm"
+            phx-click="vm_action"
+            phx-value-action="shutdown"
+            disabled={css_class != "running" or @vm_busy}
+            title="Graceful Shutdown"
+          >
+            Shutdown
+          </button>
+          <button
+            class="btn btn-danger btn-sm"
+            phx-click="vm_action"
+            phx-value-action="force_off"
+            disabled={css_class in [nil, "stopped"] or @vm_busy}
+            data-confirm={"Force off #{@vm_name}? This is an immediate power cut."}
+            title="Force Off (no ACPI)"
+          >
+            Force Off
+          </button>
+          <button
+            class="btn btn-outline btn-sm"
+            phx-click="vm_action"
+            phx-value-action="restart"
+            disabled={css_class != "running" or @vm_busy}
+            title="Restart"
+          >
+            Restart
+          </button>
+          <button
+            class="btn btn-primary btn-sm"
+            phx-click="vm_action"
+            phx-value-action="start"
+            disabled={css_class != "stopped" or @vm_busy}
+            title="Power On"
+          >
+            Power On
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div :if={@show_vnc} class="card-body">
+      <%!-- websockify: starting --%>
+      <div
+        :if={@websockify_state == :starting}
+        style="padding: 2rem; text-align: center; color: var(--color-text-muted);"
+      >
+        Starting console proxy…
+      </div>
+
+      <%!-- websockify: error --%>
+      <div :if={match?({:error, _}, @websockify_state)} class="alert alert-error" style="margin-bottom: 0;">
+        <strong>Console unavailable:</strong> {elem(@websockify_state, 1)}
+      </div>
+
+      <%!-- websockify: ready --%>
+      <div :if={match?({:ok, _}, @websockify_state)}>
+        <div style="display: flex; justify-content: flex-end; margin-bottom: 0.5rem;">
+          <a
+            href={novnc_url(elem(@websockify_state, 1))}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-outline btn-sm"
+          >
+            Pop out ↗
+          </a>
+        </div>
+        <iframe
+          src={novnc_url(elem(@websockify_state, 1))}
+          style="width: 100%; height: 640px; border: 1px solid var(--color-border); border-radius: 0.375rem; background: #000; display: block;"
+          title="VNC Console"
+          allowfullscreen
+        >
+        </iframe>
+      </div>
+
+      <%!-- VM not running / no display yet --%>
+      <div
+        :if={@websockify_state == nil and match?({:error, _}, @display_state)}
+        style="color: var(--color-text-muted); font-size: 0.875rem;"
+      >
+        No display available ... start the VM first, then refresh.
+      </div>
+    </div>
+  </div>
+
+  <%!-- XML Editor Card --%>
+  <div class="card">
+    <div
+      class="card-header"
+      style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;"
+      phx-click="toggle_editor"
+    >
+      <span>Domain XML</span>
+      <span style="font-size: 0.75rem; color: var(--color-text-muted);">
+        {if @show_editor, do: "▲ Collapse", else: "▼ Expand"}
+      </span>
+    </div>
+    <div :if={@show_editor} class="card-body" style="padding: 0;">
+      <form phx-submit="submit_xml">
+        <div
+          id="xml-editor"
+          phx-hook="XmlEditor"
+          phx-update="ignore"
+          data-xml={elem(@xml_state, 1)}
+          style="border-bottom: 1px solid var(--color-border);"
+        >
+          <input type="hidden" name="xml" value={elem(@xml_state, 1)} />
+          <div class="xml-editor-container"></div>
+        </div>
+
+        <div style="padding: 0.75rem 1rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+          <button
+            type="submit"
+            name="action"
+            value="validate"
+            class="btn btn-outline btn-sm"
+            phx-disable-with="Checking…"
+            disabled={@validate_state == :running or @save_state == :saving}
+          >
+            {if @validate_state == :running, do: "Checking…", else: "Validate Against Schema"}
+          </button>
+
+          <button
+            type="submit"
+            name="action"
+            value="save"
+            class="btn btn-primary btn-sm"
+            phx-disable-with="Saving…"
+            disabled={@save_state == :saving or @validate_state == :running}
+          >
+            {if @save_state == :saving, do: "Saving…", else: "Save"}
+          </button>
+
+          <span
+            :if={match?({:ok, _}, @validate_state)}
+            style="color: var(--color-success, #198754); font-size: 0.875rem;"
+          >
+            ✓ {elem(@validate_state, 1)}
+          </span>
+          <span
+            :if={match?({:error, _}, @validate_state)}
+            style="color: var(--color-danger, #dc3545); font-size: 0.875rem; white-space: pre-wrap; font-family: monospace;"
+          >
+            ✗ {elem(@validate_state, 1)}
+          </span>
+
+          <span
+            :if={match?({:ok, _}, @save_state)}
+            style="color: var(--color-success, #198754); font-size: 0.875rem;"
+          >
+            ✓ {elem(@save_state, 1)}
+          </span>
+          <span
+            :if={match?({:error, _}, @save_state)}
+            style="color: var(--color-danger, #dc3545); font-size: 0.875rem; white-space: pre-wrap; font-family: monospace;"
+          >
+            ✗ {elem(@save_state, 1)}
+          </span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+</div>

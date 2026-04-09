@@ -1,0 +1,31 @@
+<div>
+  <.simple_form for={@form} id="instance-form" phx-target={@myself} phx-change="validate" phx-submit="save">
+    <div class="form-grid">
+      <.input
+        :if={@action == :new}
+        field={@form[:config_mac]}
+        type="text"
+        label="Config MAC"
+        placeholder="aa:bb:cc:dd:ee:ff"
+      />
+
+      <div :if={@action == :edit} class="form-group">
+        <label class="form-label">Config MAC</label>
+        <div style="padding: 0.375rem 0; font-family: monospace;">{@instance.config_mac}</div>
+      </div>
+
+      <.input field={@form[:distro]} type="select" label="Distro" options={@distros} prompt="Select distro..." />
+      <.input field={@form[:image_url]} type="text" label="Image URL" placeholder="https://cloud-images.ubuntu.com/..." />
+    </div>
+
+    <div :if={@action == :edit} class="form-group" style="margin-top: 0.5rem;">
+      <label class="form-label">Status</label>
+      <div><span class={"status status-#{@instance.status}"}>{@instance.status}</span></div>
+    </div>
+
+    <:actions>
+      <button type="submit" class="btn btn-primary" phx-disable-with="Saving...">{if @action == :new, do: "Create", else: "Save"}</button>
+      <a class="btn btn-outline" href={@patch}>Cancel</a>
+    </:actions>
+  </.simple_form>
+</div>

@@ -1,0 +1,421 @@
+<.back navigate={~p"/dashboard/bare-metals"} />
+
+<div class="page-header">
+  <h1>
+    {if @bare_metal.hostname, do: @bare_metal.hostname, else: "Bare Metal Host"}
+    <span style="font-family: monospace; font-size: 0.875rem; color: var(--color-text-muted); margin-left: 0.5rem;">
+      {@bare_metal.mac}
+    </span>
+  </h1>
+  <div class="btn-group">
+    <.link navigate={~p"/dashboard/bare-metals/#{@bare_metal.mac}/edit"} class="btn btn-primary btn-sm">
+      Edit
+    </.link>
+    <button class="btn btn-danger btn-sm" phx-click="delete" data-confirm="Delete this bare metal host?">
+      Delete
+    </button>
+  </div>
+</div>
+
+<%!-- Host Info ... always open, no collapse --%>
+<div class="card" style="margin-bottom: 1rem;">
+  <div class="card-header">Host Info</div>
+  <div class="card-body">
+    <div class="detail-grid">
+      <div class="detail-label">MAC</div>
+      <div class="detail-value" style="font-family: monospace;">{@bare_metal.mac}</div>
+
+      <div class="detail-label">Hostname</div>
+      <div class="detail-value">{@bare_metal.hostname || "-"}</div>
+
+      <div class="detail-label">Redfish Endpoint</div>
+      <div class="detail-value" style="font-family: monospace; word-break: break-all;">
+        {if @bare_metal.redfish_endpoint && @bare_metal.redfish_endpoint != "",
+          do: @bare_metal.redfish_endpoint,
+          else: "-"}
+      </div>
+
+      <div class="detail-label">IPMI Host</div>
+      <div class="detail-value" style="font-family: monospace;">
+        {if @bare_metal.ipmi_host && @bare_metal.ipmi_host != "",
+          do: @bare_metal.ipmi_host,
+          else: "-"}
+      </div>
+
+      <div class="detail-label">BMC Username</div>
+      <div class="detail-value" style="font-family: monospace;">
+        {@bare_metal.bmc_username || "-"}
+      </div>
+
+      <div class="detail-label">BMC Password</div>
+      <div class="detail-value" style="color: var(--color-text-muted);">
+        {if @bare_metal.bmc_password, do: "Password on file", else: "Not set"}
+      </div>
+    </div>
+  </div>
+</div>
+
+<%!-- BMC Power Control ... starts open --%>
+<div class="card" style="margin-bottom: 1rem;">
+  <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+    <%!-- Clickable title area only --%>
+    <span style="cursor: pointer; flex: 1;" phx-click="toggle_bmc">BMC Power Control</span>
+    <div style="display: flex; align-items: center; gap: 0.75rem;">
+      <%!-- Power state pill when collapsed --%>
+      <span
+        :if={not @show_bmc and match?({:ok, _}, @power_state)}
+        style={"font-size: 0.75rem; font-weight: 600; color: #{power_state_color(@power_state)};"}
+      >
+        {elem(@power_state, 1)}
+      </span>
+      <%!-- Refresh button is a peer of the title, NOT inside the phx-click span --%>
+      <button
+        class="btn btn-outline btn-sm"
+        phx-click="refresh_power"
+        disabled={@power_state == :loading or @bmc_busy}
+      >
+        {if @power_state == :loading, do: "Checking…", else: "Refresh"}
+      </button>
+      <span style="font-size: 0.75rem; color: var(--color-text-muted); cursor: pointer;" phx-click="toggle_bmc">
+        {if @show_bmc, do: "▲", else: "▼"}
+      </span>
+    </div>
+  </div>
+
+  <div :if={@show_bmc} class="card-body">
+    <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+      <span style="font-weight: 500;">Power State:</span>
+      {render_power_state(assigns)}
+    </div>
+
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <button
+        class="btn btn-primary btn-sm"
+        phx-click="power_action"
+        phx-value-action="on"
+        disabled={@bmc_busy or @power_state == :loading}
+        title="Power On (Redfish: On / IPMI: on)"
+      >Power On</button>
+      <button
+        class="btn btn-outline btn-sm"
+        phx-click="power_action"
+        phx-value-action="graceful_restart"
+        disabled={@bmc_busy or @power_state == :loading}
+        title="Graceful Restart"
+      >Graceful Restart</button>
+      <button
+        class="btn btn-outline btn-sm"
+        phx-click="power_action"
+        phx-value-action="force_restart"
+        disabled={@bmc_busy or @power_state == :loading}
+        data-confirm="Force restart this host? This is an immediate reset."
+      >Force Restart</button>
+      <button
+        class="btn btn-danger btn-sm"
+        phx-click="power_action"
+        phx-value-action="force_off"
+        disabled={@bmc_busy or @power_state == :loading}
+        data-confirm="Force power off this host? This is an immediate power cut."
+      >Force Off</button>
+    </div>
+
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1.5rem;">
+      <button
+        class="btn btn-primary btn-sm"
+        phx-click="pxe_boot_once"
+        disabled={@bmc_busy}
+        data-confirm="Set one-time PXE boot override on this host?"
+      >Set PXE Boot (Once)</button>
+      <button
+        class="btn btn-warning btn-sm"
+        phx-click="mc_reset_cold"
+        disabled={@bmc_busy}
+        data-confirm="Cold-reset the BMC management controller? This reboots the BMC itself (not the host). The BMC will be unreachable for ~60 seconds."
+        title="IPMI: mc reset cold ... reboots the BMC management controller"
+      >BMC MC Reset Cold</button>
+    </div>
+  </div>
+</div>
+
+<%!-- KVM Console ... starts collapsed, opens iframe on first expand --%>
+<div class="card" style="margin-bottom: 1rem;">
+  <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+    <span style="cursor: pointer; flex: 1;" phx-click="toggle_kvm">KVM Console</span>
+    <div style="display: flex; align-items: center; gap: 0.75rem;">
+      <span
+        :if={!@show_kvm and @kvm_state == :connecting}
+        style="font-size: 0.75rem; color: #60a5fa; font-style: italic;"
+      >
+        connecting…
+      </span>
+      <span
+        :if={!@show_kvm and is_binary(@kvm_state)}
+        style="font-size: 0.75rem; color: #4ade80; font-weight: 600;"
+      >
+        ready
+      </span>
+      <span style="font-size: 0.75rem; color: var(--color-text-muted); cursor: pointer;" phx-click="toggle_kvm">
+        {if @show_kvm, do: "▲", else: "▼"}
+      </span>
+    </div>
+  </div>
+
+  <div :if={@show_kvm} class="card-body" style="padding: 0;">
+    <%!-- No BMC host configured --%>
+    <div
+      :if={not (is_binary(@bare_metal.ipmi_host) and @bare_metal.ipmi_host != "")}
+      style="color: var(--color-text-muted); padding: 1rem;"
+    >
+      No BMC host configured ... edit this record to add an IPMI host.
+    </div>
+
+    <%!-- Connecting spinner --%>
+    <div
+      :if={is_binary(@bare_metal.ipmi_host) and @bare_metal.ipmi_host != "" and @kvm_state == :connecting}
+      style="display: flex; align-items: center; justify-content: center; padding: 3rem; color: var(--color-text-muted);"
+    >
+      <span style="font-size: 0.875rem; font-style: italic;">Connecting to BMC…</span>
+    </div>
+
+    <%!-- Error state --%>
+    <div
+      :if={match?({:error, _}, @kvm_state)}
+      style="padding: 1rem; color: #f87171;"
+    >
+      KVM session failed: {elem(@kvm_state, 1)}
+    </div>
+
+    <%!-- Supermicro: ATEN bootstrap viewer (uses BMC's own RFB 055.008 client) --%>
+    <div
+      :if={is_binary(@kvm_state) and @kvm_vendor == :supermicro}
+      id={"kvm-frame-#{@kvm_state}"}
+      phx-hook="KvmResize"
+      phx-update="ignore"
+    >
+      <div style="display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; background: #1e1e2e; border-bottom: 1px solid #333;">
+        <button
+          onclick="(function(btn){var f=btn.closest('[id^=kvm-frame]').querySelector('iframe');try{f.contentWindow.kvmRedraw()}catch(e){}})(this)"
+          style="font-size: 0.75rem; padding: 0.15rem 0.5rem; background: #333; color: #ccc; border: 1px solid #555; border-radius: 3px; cursor: pointer;"
+          title="Flush video pipeline and request a fresh full frame from the BMC"
+        >
+          Redraw
+        </button>
+        <span style="font-size: 0.6875rem; color: #666;">
+          Use if display is frozen after opening
+        </span>
+      </div>
+      <iframe
+        src={"/bmc/kvm-assets/#{@kvm_state}/bootstrap"}
+        style="width: 100%; border: none; display: block;"
+        allow="clipboard-read; clipboard-write"
+      />
+    </div>
+
+    <%!-- ASRock: proxied viewer iframe --%>
+    <div
+      :if={is_binary(@kvm_state) and @kvm_vendor == :asrock}
+      id={"kvm-frame-#{@kvm_state}"}
+      phx-hook="KvmResize"
+      phx-update="ignore"
+    >
+      <iframe
+        src={"/bmc/kvm-assets/#{@kvm_state}/viewer.html"}
+        style="width: 100%; border: none; display: block;"
+        allow="clipboard-read; clipboard-write"
+      />
+    </div>
+
+    <%!-- Direct BMC links as fallback --%>
+    <div
+      :if={is_binary(@bare_metal.ipmi_host) and @bare_metal.ipmi_host != "" and is_binary(@kvm_state)}
+      style="display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; border-top: 1px solid var(--color-border); font-size: 0.8125rem;"
+    >
+      <span style="color: var(--color-text-muted);">Direct links:</span>
+      <a
+        href={"https://#{@bare_metal.ipmi_host}/"}
+        target="_blank"
+        rel="noopener noreferrer"
+        style="color: #60a5fa; text-decoration: none;"
+      >
+        BMC Dashboard ↗
+      </a>
+      <a
+        href={"https://#{@bare_metal.ipmi_host}/viewer.html"}
+        target="_blank"
+        rel="noopener noreferrer"
+        style="color: #60a5fa; text-decoration: none;"
+      >
+        HTML5 KVM ↗
+      </a>
+    </div>
+  </div>
+</div>
+
+<%!-- IPMI Control Panel ... starts collapsed --%>
+<div class="card" style="margin-bottom: 1rem;">
+  <div
+    class="card-header"
+    style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;"
+    phx-click="toggle_ipmi"
+  >
+    <span>IPMI Control Panel</span>
+    <span style="font-size: 0.75rem; color: var(--color-text-muted);">
+      {if @show_ipmi, do: "▲", else: "▼"}
+    </span>
+  </div>
+
+  <div :if={@show_ipmi} style="padding: 0;">
+    <.live_component
+      module={MetadataWeb.BareMetalLive.IPMIPanel}
+      id={"ipmi-panel-#{@bare_metal.mac}"}
+      bare_metal={@bare_metal}
+    />
+  </div>
+</div>
+
+<%!-- Hardware Inventory ... starts collapsed --%>
+<div class="card" style="margin-bottom: 1rem;">
+  <div
+    class="card-header"
+    style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;"
+    phx-click="toggle_inventory"
+  >
+    <span>Hardware Inventory (Redfish)</span>
+    <div style="display: flex; align-items: center; gap: 0.75rem;">
+      <span :if={@hardware_components != []}
+            style="font-size: 0.75rem; color: var(--color-text-muted); font-weight: 400;">
+        {length(@hardware_components)} component(s)
+      </span>
+      <span style="font-size: 0.75rem; color: var(--color-text-muted);">
+        {if @show_inventory, do: "▲", else: "▼"}
+      </span>
+    </div>
+  </div>
+
+  <div :if={@show_inventory} class="card-body" style="padding: 0;">
+    <%!-- Crawl trigger bar --%>
+    <div style="display: flex; justify-content: flex-end; padding: 0.75rem 1rem; border-bottom: 1px solid var(--color-border);">
+      <button
+        class="btn btn-primary btn-sm"
+        phx-click="crawl_redfish"
+        disabled={@crawl_busy or not (is_binary(@bare_metal.redfish_endpoint) and @bare_metal.redfish_endpoint != "")}
+      >
+        {if @crawl_busy, do: "Crawling…", else: "Crawl Redfish"}
+      </button>
+    </div>
+
+    <%!-- Live crawl log ... shown whenever a crawl has run this session --%>
+    <div :if={@crawl_log != []}>
+      <%!-- Stats bar --%>
+      <div style="display: flex; gap: 1.5rem; padding: 0.625rem 1rem; background: #1e293b; border-bottom: 1px solid #334155; font-family: monospace; font-size: 0.8125rem;">
+        <span style="color: #94a3b8;">
+          Scanned
+          <strong style="color: #e2e8f0; margin-left: 0.25rem;">
+            {Enum.count(@crawl_log, &(&1.status in [:done, :error]))}
+          </strong>
+        </span>
+        <span style="color: #94a3b8;">
+          Queued
+          <strong style="color: #60a5fa; margin-left: 0.25rem;">
+            {Enum.count(@crawl_log, &(&1.status == :queued))}
+          </strong>
+        </span>
+        <span style="color: #94a3b8;">
+          Scanning
+          <strong style="color: #fbbf24; margin-left: 0.25rem;">
+            {Enum.count(@crawl_log, &(&1.status == :scanning))}
+          </strong>
+        </span>
+        <span style="color: #94a3b8;">
+          Components
+          <strong style="color: #34d399; margin-left: 0.25rem;">
+            {Enum.count(@crawl_log, &(&1.component_type != nil))}
+          </strong>
+        </span>
+        <span style="color: #94a3b8;">
+          Errors
+          <strong style="color: #f87171; margin-left: 0.25rem;">
+            {Enum.count(@crawl_log, &(&1.status == :error))}
+          </strong>
+        </span>
+      </div>
+
+      <%!-- URL tree --%>
+      <div
+        id="crawl-log-container"
+        style="height: 420px; overflow-y: auto; font-family: monospace; font-size: 0.8rem; background: #0f172a; color: #cbd5e1; padding: 0.375rem 0;"
+      >
+        <div
+          :for={entry <- @crawl_log}
+          id={"cl-#{:erlang.phash2(entry.url)}"}
+          style={"display: flex; align-items: baseline; gap: 0.5rem; padding: 0.15rem 0.75rem 0.15rem #{entry.depth * 20 + 12}px; border-left: 2px solid #{depth_color(entry.depth)}; margin-left: #{entry.depth * 20}px; #{if entry.status == :scanning, do: "background: rgba(59,130,246,0.08);", else: ""}"}
+        >
+          <span style={"flex-shrink: 0; width: 0.875rem; text-align: center; color: #{status_color(entry.status)}; font-size: 0.75rem;"}>
+            {status_icon(entry.status)}
+          </span>
+          <span style={"flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #{status_color(entry.status)};"}>
+            {entry.short_url}
+            <span :if={entry.status == :scanning} style="color: #60a5fa; font-style: italic; font-size: 0.75rem; margin-left: 0.375rem;">
+              fetching…
+            </span>
+            <span :if={entry.status == :error and entry.reason} style="color: #f87171; font-size: 0.75rem; margin-left: 0.375rem;" title={entry.reason}>
+              ... {entry.reason}
+            </span>
+          </span>
+          <span
+            :if={entry.component_type}
+            style={"flex-shrink: 0; padding: 0.1rem 0.375rem; border-radius: 3px; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.03em; background: #{component_color(entry.component_type)}22; color: #{component_color(entry.component_type)}; border: 1px solid #{component_color(entry.component_type)}55;"}
+          >
+            {entry.component_type |> to_string() |> String.upcase() |> String.replace("_", " ")}
+          </span>
+          <span :if={is_integer(entry.links_found) and entry.links_found > 0} style="flex-shrink: 0; color: #475569; font-size: 0.75rem;">
+            {entry.links_found}↓
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <%!-- Empty state --%>
+    <div :if={@crawl_log == [] and @hardware_components == []} style="color: var(--color-text-muted); padding: 1rem;">
+      <p style="margin: 0;">No hardware inventory yet.</p>
+      <p style="margin: 0.25rem 0 0;" :if={is_binary(@bare_metal.redfish_endpoint) and @bare_metal.redfish_endpoint != ""}>
+        Click "Crawl Redfish" to discover hardware.
+      </p>
+      <p style="margin: 0.25rem 0 0;" :if={not (is_binary(@bare_metal.redfish_endpoint) and @bare_metal.redfish_endpoint != "")}>
+        No Redfish endpoint configured.
+      </p>
+    </div>
+
+    <%!-- Components table --%>
+    <div :if={@hardware_components != []} style="padding: 1rem;">
+      <table>
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Name</th>
+            <th>Manufacturer</th>
+            <th>Model</th>
+            <th>Serial</th>
+            <th>OData Type</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :for={c <- @hardware_components} id={"hw-#{c.id}"}>
+            <td>
+              <span style={"padding: 0.1rem 0.375rem; border-radius: 3px; font-size: 0.75rem; font-weight: 600; background: #{component_color(c.component_type)}22; color: #{component_color(c.component_type)}; border: 1px solid #{component_color(c.component_type)}55; font-family: monospace;"}>
+                {c.component_type |> to_string() |> String.upcase() |> String.replace("_", " ")}
+              </span>
+            </td>
+            <td>{c.name || "-"}</td>
+            <td>{c.manufacturer || "-"}</td>
+            <td>{c.model || "-"}</td>
+            <td style="font-family: monospace; font-size: 0.8125rem;">{c.serial_number || "-"}</td>
+            <td style="font-family: monospace; font-size: 0.75rem; color: var(--color-text-muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title={c.odata_type}>
+              {c.odata_type || "-"}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

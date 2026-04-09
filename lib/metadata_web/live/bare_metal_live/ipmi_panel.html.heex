@@ -1,0 +1,49 @@
+<div style="padding: 0;">
+  <%!-- Tab bar --%>
+  <div style="display: flex; border-bottom: 1px solid var(--color-border, #e5e7eb); padding: 0 1rem;">
+    <button
+      :for={tab <- @tabs}
+      phx-click="switch_tab"
+      phx-value-tab={tab}
+      phx-target={@myself}
+      style={"padding: 0.75rem 1rem; font-size: 0.875rem; border: none; background: none; cursor: pointer; border-bottom: 2px solid #{if @active_tab == tab, do: "var(--color-primary, #3b82f6)", else: "transparent"}; font-weight: #{if @active_tab == tab, do: "600", else: "400"}; #{if tab == "diag", do: "color: #f59e0b;", else: ""}"}
+    >
+      {String.upcase(tab)}
+    </button>
+  </div>
+
+  <%!-- Tab content --%>
+  <div style="padding: 1rem;">
+    <%!-- BMC error banner --%>
+    <div
+      :if={@bmc_error}
+      style="background: #fef2f2; border: 1px solid #fca5a5; border-radius: 4px; padding: 0.75rem; margin-bottom: 1rem; color: #dc2626; font-size: 0.875rem; font-family: monospace;"
+    >
+      {@bmc_error}
+    </div>
+
+    <div :if={@active_tab == "power"}>
+      {render_power_tab(assigns)}
+    </div>
+
+    <div :if={@active_tab == "chassis"}>
+      {render_terminal_panel(assigns, @chassis_status, "chassis")}
+    </div>
+
+    <div :if={@active_tab == "sensors"}>
+      {render_terminal_panel(assigns, @sensors, "sensors")}
+    </div>
+
+    <div :if={@active_tab == "fru"}>
+      {render_terminal_panel(assigns, @fru, "fru")}
+    </div>
+
+    <div :if={@active_tab == "sel"}>
+      {render_terminal_panel(assigns, @sel, "sel")}
+    </div>
+
+    <div :if={@active_tab == "diag"}>
+      {render_diag_panel(assigns)}
+    </div>
+  </div>
+</div>

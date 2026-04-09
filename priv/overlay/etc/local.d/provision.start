@@ -1,0 +1,390 @@
+#!/bin/sh
+# provision.start ... runs at alpine local runlevel
+# fetches cloud image, writes to disk, injects cloud-init, reboots
+
+MAX_RETRIES=10
+
+log() { printf '[provision] %s\n' "$*" > /dev/console 2>/dev/null; printf '[provision] %s\n' "$*"; }
+
+# mark instance as error (provision_stage left alone to show where we died)
+# then exit ... the machine sits in Alpine waiting for operator intervention
+fail() {
+  log "FATAL: $*"
+  if [ -n "$METADATA_URL" ] && [ -n "$MAC" ]; then
+    log "setting instance status to error..."
+    wget -qO /dev/null --post-data='' \
+      "$METADATA_URL/boot/error?mac=$MAC" 2>/dev/null || true
+  fi
+  log "provisioning halted ... instance status=error, check provision_stage for last known good state"
+  exit 1
+}
+
+# retry a command up to MAX_RETRIES times, then call fail()
+# usage: retry "description" command [args...]
+retry() {
+  _desc="$1"; shift
+  _attempt=1
+  while [ "$_attempt" -le "$MAX_RETRIES" ]; do
+    if "$@" 2>/dev/null; then
+      return 0
+    fi
+    log "  $_desc: attempt $_attempt/$MAX_RETRIES failed, retrying in 3s..."
+    sleep 3
+    _attempt=$((_attempt + 1))
+  done
+  fail "$_desc failed after $MAX_RETRIES attempts"
+}
+
+# retry a wget download ... checks both exit code and that file is non-empty
+# usage: retry_download "description" output_path url
+retry_download() {
+  _desc="$1"; _out="$2"; _url="$3"
+  _attempt=1
+  while [ "$_attempt" -le "$MAX_RETRIES" ]; do
+    if wget -T 30 -q -O "$_out" "$_url" 2>/dev/null && [ -s "$_out" ]; then
+      return 0
+    fi
+    rm -f "$_out"
+    log "  $_desc: attempt $_attempt/$MAX_RETRIES failed, retrying in 3s..."
+    sleep 3
+    _attempt=$((_attempt + 1))
+  done
+  fail "$_desc failed after $MAX_RETRIES attempts"
+}
+
+# report provisioning stage back to metadata service (fire-and-forget)
+progress() {
+  [ -n "$METADATA_URL" ] && [ -n "$MAC" ] && \
+    wget -qO /dev/null --header="Content-Type: application/json" \
+      --post-data="{\"stage\":\"$1\"}" \
+      "$METADATA_URL/boot/progress?mac=$MAC" 2>/dev/null || true
+}
+
+# ensure SSH access is available for gate debugging
+# tries openssh first (apk), falls back to dropbear (busybox/initramfs),
+# falls back to starting sshd if already installed but not running.
+# sets root password to "root" so operator can log in.
+ensure_ssh() {
+  # set root password regardless ... works even if sshd is already running
+  printf 'root\nroot\n' | passwd root >/dev/null 2>&1 || true
+
+  # already listening? nothing to do
+  if netstat -tln 2>/dev/null | grep -q ':22 '; then
+    return 0
+  fi
+
+  # try openssh (may already be installed from apkovl sshd.start)
+  if command -v sshd >/dev/null 2>&1; then
+    ssh-keygen -A 2>/dev/null || true
+    mkdir -p /etc/ssh
+    printf 'PermitRootLogin yes\nPasswordAuthentication yes\nPermitEmptyPasswords no\nUsePAM no\n' \
+      > /etc/ssh/sshd_config
+    /usr/sbin/sshd 2>/dev/null && log "sshd started (openssh)" && return 0
+  fi
+
+  # try dropbear (usually present in Alpine initramfs)
+  if command -v dropbear >/dev/null 2>&1; then
+    mkdir -p /etc/dropbear
+    dropbearkey -t rsa -f /etc/dropbear/dropbear_rsa_host_key >/dev/null 2>&1 || true
+    dropbearkey -t ecdsa -f /etc/dropbear/dropbear_ecdsa_host_key >/dev/null 2>&1 || true
+    dropbear -R 2>/dev/null && log "sshd started (dropbear)" && return 0
+  fi
+
+  # last resort: install openssh via apk
+  if command -v apk >/dev/null 2>&1; then
+    apk add --no-cache openssh 2>/dev/null || true
+    ssh-keygen -A 2>/dev/null || true
+    mkdir -p /etc/ssh
+    printf 'PermitRootLogin yes\nPasswordAuthentication yes\nPermitEmptyPasswords no\nUsePAM no\n' \
+      > /etc/ssh/sshd_config
+    /usr/sbin/sshd 2>/dev/null && log "sshd started (openssh via apk)" && return 0
+  fi
+
+  log "WARNING: could not start any SSH daemon"
+}
+
+# poll gate endpoint until action=proceed ... blocks indefinitely if held
+# usage: gate_check <stage>
+gate_check() {
+  _stage="$1"
+  while true; do
+    _resp=$(wget -T 10 -qO- "$METADATA_URL/boot/gate?mac=$MAC&stage=$_stage" 2>/dev/null || true)
+    _action=$(printf '%s' "$_resp" | grep -o '"action":"[^"]*"' | sed 's/"action":"//;s/"//')
+    if [ "$_action" = "proceed" ]; then
+      return 0
+    fi
+    _reason=$(printf '%s' "$_resp" | grep -o '"reason":"[^"]*"' | sed 's/"reason":"//;s/"//')
+    _ip=$(ip -4 route get 1.0.0.1 2>/dev/null | grep -o 'src [0-9.]*' | awk '{print $2}')
+    _ip=${_ip:-unknown}
+    log "gate held at $_stage${_reason:+ ... $_reason} ... ssh root@${_ip} (pw: root) ... retrying in 10s"
+    sleep 10
+  done
+}
+
+# ── bootstrap ──
+
+# read kernel cmdline
+METADATA_URL=$(tr ' ' '\n' < /proc/cmdline | grep '^metadata_url=' | cut -d= -f2-)
+MAC=$(tr ' ' '\n' < /proc/cmdline | grep '^metadata_mac=' | cut -d= -f2-)
+
+if [ -z "$METADATA_URL" ] || [ -z "$MAC" ]; then
+  log "metadata_url/metadata_mac not set in cmdline ... skipping"
+  exit 0
+fi
+
+log "metadata_url=$METADATA_URL mac=$MAC"
+
+# ── ssh ──
+# Ensure SSH is available early so operators can connect at any gate hold.
+# This is belt-and-suspenders alongside the apkovl sshd.start script.
+ensure_ssh
+
+# ── modloop ──
+
+log "checking for kernel modules..."
+if [ ! -d /lib/modules ]; then
+  log "modules missing ... mounting modloop manually"
+  MODLOOP_URL=$(tr ' ' '\n' < /proc/cmdline | grep '^modloop=' | cut -d= -f2-)
+  if [ -n "$MODLOOP_URL" ]; then
+    mkdir -p /tmp/modloop /lib
+    log "downloading modloop from $MODLOOP_URL"
+    retry_download "modloop download" /tmp/modloop.squashfs "$MODLOOP_URL"
+    if mount -t squashfs -o loop,ro /tmp/modloop.squashfs /tmp/modloop; then
+      if [ -d /tmp/modloop/modules ]; then
+        ln -sf /tmp/modloop/modules /lib/modules
+        log "modloop mounted OK"
+        progress "modloop_loaded"
+      fi
+    fi
+  fi
+fi
+
+if [ ! -d /lib/modules ]; then
+  fail "no kernel modules ... cannot load disk drivers"
+fi
+
+# ── drivers ──
+
+log "loading disk drivers..."
+modprobe virtio_blk 2>/dev/null || true
+modprobe virtio_scsi 2>/dev/null || true
+modprobe sd_mod 2>/dev/null || true
+modprobe nvme 2>/dev/null || true
+modprobe ahci 2>/dev/null || true
+sleep 3
+log "drivers loaded"
+progress "drivers_loaded"
+
+# ── tools ──
+
+log "installing tools..."
+apk add --no-cache qemu-img util-linux parted 2>/dev/null || true
+
+# ── fetch install config (with retry) ──
+
+CONFIG=""
+_attempt=1
+while [ "$_attempt" -le "$MAX_RETRIES" ]; do
+  CONFIG=$(wget -T 30 -qO- "$METADATA_URL/boot/config?mac=$MAC" 2>/dev/null) && [ -n "$CONFIG" ] && break
+  CONFIG=""
+  log "  config fetch: attempt $_attempt/$MAX_RETRIES failed, retrying in 3s..."
+  sleep 3
+  _attempt=$((_attempt + 1))
+done
+[ -z "$CONFIG" ] && fail "config fetch failed after $MAX_RETRIES attempts"
+
+progress "config_fetched"
+
+IMAGE_URL=$(printf '%s' "$CONFIG" | grep -o '"image_url":"[^"]*"' | head -1 | sed 's/"image_url":"//;s/"//')
+[ -z "$IMAGE_URL" ] && fail "no image_url in config response"
+log "image_url=$IMAGE_URL"
+
+# ── find target disk ──
+
+DISK=""
+DISK_SIZE=0
+for dev in /sys/block/sd* /sys/block/vd* /sys/block/hd* /sys/block/nvme*n* /sys/block/xvd*; do
+  [ -e "$dev" ] || continue
+  DEVNAME=$(basename "$dev")
+  removable=$(cat "$dev/removable" 2>/dev/null || printf '0')
+  [ "$removable" = "1" ] && continue
+  sz=$(cat "$dev/size" 2>/dev/null || printf '0')
+  if [ "$sz" -gt "$DISK_SIZE" ] 2>/dev/null; then
+    DISK_SIZE="$sz"
+    DISK="/dev/$DEVNAME"
+  fi
+done
+[ -z "$DISK" ] && fail "no disk found"
+DISK_MB=$((DISK_SIZE * 512 / 1048576))
+log "target disk=$DISK (${DISK_MB}MB)"
+progress "disk_identified"
+
+# ── gate: pre_download ──
+# Operator can hold here to inspect the ephemeral environment before writing anything to disk.
+
+gate_check "pre_download"
+
+# ── download image (with retry) ──
+
+log "downloading image..."
+IMGFILE="/tmp/disk.img"
+retry_download "image download" "$IMGFILE" "$IMAGE_URL"
+
+DL_MB=$(($(wc -c < "$IMGFILE") / 1048576))
+log "downloaded ${DL_MB}MB"
+progress "image_downloaded"
+
+# ── detect format, convert/write to disk ──
+
+# ── gate: pre_write ──
+# Operator can hold here to inspect the downloaded image before it is written to disk.
+
+gate_check "pre_write"
+
+IMG_FORMAT=$(qemu-img info "$IMGFILE" 2>/dev/null | grep '^file format:' | awk '{print $3}')
+IMG_FORMAT=${IMG_FORMAT:-unknown}
+log "image format: $IMG_FORMAT"
+
+if [ "$IMG_FORMAT" = "raw" ]; then
+  log "writing raw image to $DISK"
+  dd if="$IMGFILE" of="$DISK" bs=4M 2>/dev/null &
+  DD_PID=$!
+  TOTAL_BYTES=$(wc -c < "$IMGFILE")
+  TOTAL_MB=$((TOTAL_BYTES / 1048576))
+  while kill -0 "$DD_PID" 2>/dev/null; do
+    sleep 2
+    if [ -f "/proc/$DD_PID/io" ]; then
+      WRITTEN=$(grep '^write_bytes:' "/proc/$DD_PID/io" 2>/dev/null | awk '{print $2}')
+      if [ -n "$WRITTEN" ] && [ "$WRITTEN" -gt 0 ] 2>/dev/null; then
+        W_MB=$((WRITTEN / 1048576))
+        PCT=$((WRITTEN * 100 / TOTAL_BYTES))
+        log "  ${W_MB}MB / ${TOTAL_MB}MB  (${PCT}%%)"
+      fi
+    fi
+  done
+  wait "$DD_PID" || fail "dd failed"
+else
+  log "converting $IMG_FORMAT to raw and writing to $DISK"
+  qemu-img convert -f "$IMG_FORMAT" -O raw -p "$IMGFILE" "$DISK" 2>&1 | \
+    while IFS= read -r line; do log "  $line"; done
+  # pipe loses exit code, verify partitions exist
+  if ! blkid "${DISK}"* >/dev/null 2>&1; then
+    log "retrying conversion..."
+    qemu-img convert -f "$IMG_FORMAT" -O raw -p "$IMGFILE" "$DISK" || \
+      fail "qemu-img convert failed"
+  fi
+fi
+
+sync
+rm -f "$IMGFILE"
+log "image written to $DISK"
+progress "image_written"
+
+sleep 2
+partprobe "$DISK" 2>/dev/null || true
+sleep 3
+
+# ── find root partition ──
+
+log "partition layout after write:"
+blkid "${DISK}"* 2>/dev/null | while IFS= read -r line; do log "  $line"; done || true
+
+ROOT_PART=""
+
+# try label first
+ROOT_PART=$(blkid -L cloudimg-rootfs 2>/dev/null || true)
+
+# fallback: scan for ext4
+if [ -z "$ROOT_PART" ]; then
+  log "label lookup failed ... scanning for ext4 partition"
+  for part in "${DISK}"[0-9]* "${DISK}p"[0-9]*; do
+    [ -e "$part" ] || continue
+    FSTYPE=$(blkid -s TYPE -o value "$part" 2>/dev/null || true)
+    log "  $part type=$FSTYPE"
+    if [ "$FSTYPE" = "ext4" ]; then
+      ROOT_PART="$part"
+      break
+    fi
+  done
+fi
+
+# last resort: largest partition
+if [ -z "$ROOT_PART" ]; then
+  log "no ext4 found ... trying largest partition"
+  BEST_PART=""
+  BEST_SZ=0
+  for part in "${DISK}"[0-9]* "${DISK}p"[0-9]*; do
+    [ -b "$part" ] || continue
+    PSZ=$(cat "/sys/class/block/$(basename "$part")/size" 2>/dev/null || printf '0')
+    if [ "$PSZ" -gt "$BEST_SZ" ] 2>/dev/null; then
+      BEST_SZ="$PSZ"
+      BEST_PART="$part"
+    fi
+  done
+  ROOT_PART="$BEST_PART"
+fi
+
+[ -z "$ROOT_PART" ] && fail "no root partition found on $DISK"
+log "root partition=$ROOT_PART"
+
+# ── inject cloud-init ──
+
+mkdir -p /mnt
+if ! mount "$ROOT_PART" /mnt; then
+  fail "failed to mount $ROOT_PART"
+fi
+
+SEED_DIR="/mnt/var/lib/cloud/seed/nocloud"
+mkdir -p "$SEED_DIR"
+
+# user-data from metadata service (with retry)
+retry_download "userdata fetch" "$SEED_DIR/user-data" "$METADATA_URL/boot/userdata?mac=$MAC"
+
+# meta-data with real hostname from config
+HOSTNAME=$(printf '%s' "$CONFIG" | grep -o '"hostname":"[^"]*"' | head -1 | sed 's/"hostname":"//;s/"//g')
+HOSTNAME=${HOSTNAME:-provision}
+printf 'instance-id: %s\nhostname: %s\n' "$MAC" "$HOSTNAME" > "$SEED_DIR/meta-data"
+
+# network-config: dhcp on all interfaces
+cat > "$SEED_DIR/network-config" << 'NETEOF'
+version: 2
+ethernets:
+  id0:
+    match:
+      name: "*"
+    dhcp4: true
+NETEOF
+
+progress "cloud_init_overlay"
+log "cloud-init seed written to $SEED_DIR"
+log "  user-data: $(wc -c < "$SEED_DIR/user-data") bytes"
+log "  meta-data: instance-id=$MAC hostname=$HOSTNAME"
+log "  network-config: dhcp v2 all interfaces"
+
+umount /mnt
+
+# ── mark as provisioned (with retry) ──
+
+log "marking MAC as provisioned..."
+retry "provisioned callback" wget -qO- --post-data='' "$METADATA_URL/boot/provisioned?mac=$MAC"
+
+progress "script_complete"
+log "provisioning complete ... disk=$DISK partition=$ROOT_PART mac=$MAC"
+
+# ── gate: pre_reboot ──
+# Operator can hold here to chroot into the installed OS, inspect cloud-init seed, etc.
+# Machine stays in the Alpine ephemeral environment until released.
+
+gate_check "pre_reboot"
+
+# countdown
+i=10
+while [ "$i" -gt 0 ]; do
+  log "rebooting in ${i}..."
+  sleep 1
+  i=$((i - 1))
+done
+
+sync && sync && sync
+log "rebooting now"
+reboot -f

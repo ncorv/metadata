@@ -1,0 +1,28 @@
+[Unit]
+Description=Metadata provisioning service
+After=network.target
+
+[Service]
+Type=exec
+User=metadata
+Group=metadata
+WorkingDirectory=/opt/metadata
+
+# Runtime config ... copy from .env.example and fill in values
+EnvironmentFile=/opt/metadata/.env
+
+# Run database migrations before each start.
+# If migrations fail the service fails cleanly; fix the release and retry.
+ExecStartPre=/opt/metadata/bin/metadata eval "Metadata.Release.migrate()"
+ExecStart=/opt/metadata/bin/metadata start
+
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+
+# Give the BEAM a moment to flush state on SIGTERM before SIGKILL
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

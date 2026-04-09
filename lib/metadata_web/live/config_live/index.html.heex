@@ -1,0 +1,59 @@
+    <div :if={@live_action in [:new, :edit]} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">{if @live_action == :new, do: "Create Config", else: "Edit Config"}</div>
+      <div class="card-body">
+        <.live_component
+          module={MetadataWeb.ConfigLive.FormComponent}
+          id={@config.mac || :new}
+          config={@config}
+          action={@live_action}
+          patch={~p"/dashboard/configs"}
+        />
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+        <span>Configs</span>
+        <a class="btn btn-primary" phx-click={JS.patch(~p"/dashboard/configs/new")}>New Config</a>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>MAC</th>
+            <th>Hostname</th>
+            <th>Timezone</th>
+            <th>Instance</th>
+            <th>Packages</th>
+            <th>Users</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :for={config <- @configs} id={"config-#{config.mac}"}>
+            <td>
+              <.link navigate={~p"/dashboard/configs/#{config.mac}"} style="font-family: monospace;">{config.mac}</.link>
+            </td>
+            <td>{config.hostname || "-"}</td>
+            <td>{config.timezone || "-"}</td>
+            <td>
+              <span :if={s = instance_status(config)} class={"status status-#{s}"}>{s}</span>
+              <span :if={!instance_status(config)} style="color: var(--color-text-muted);">none</span>
+            </td>
+            <td>{length(config.packages || [])}</td>
+            <td>{length(config.users || [])}</td>
+            <td>
+              <div class="btn-group">
+                <.link navigate={~p"/dashboard/configs/#{config.mac}"} class="btn btn-outline btn-sm">View</.link>
+                <a class="btn btn-outline btn-sm" phx-click={JS.patch(~p"/dashboard/configs/#{config.mac}/edit")}>Edit</a>
+                <button class="btn btn-danger btn-sm" phx-click="delete" phx-value-mac={config.mac} data-confirm="Delete this config and all associations?">Delete</button>
+              </div>
+            </td>
+          </tr>
+          <tr :if={@configs == []}>
+            <td colspan="7" style="text-align: center; color: var(--color-text-muted); padding: 2rem;">
+              No configs yet. Create one to get started.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>

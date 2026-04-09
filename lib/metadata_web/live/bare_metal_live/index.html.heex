@@ -1,0 +1,74 @@
+<div :if={@live_action in [:new, :edit]} class="card" style="margin-bottom: 1rem;">
+  <div class="card-header">
+    {if @live_action == :new, do: "Add Bare Metal Host", else: "Edit Bare Metal Host"}
+  </div>
+  <div class="card-body">
+    <.live_component
+      module={MetadataWeb.BareMetalLive.FormComponent}
+      id={@bare_metal.mac || :new}
+      bare_metal={@bare_metal}
+      action={@live_action}
+      patch={~p"/dashboard/bare-metals"}
+    />
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+    <span>Bare Metal Hosts</span>
+    <a class="btn btn-primary" phx-click={JS.patch(~p"/dashboard/bare-metals/new")}>Add Host</a>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>MAC</th>
+        <th>Hostname</th>
+        <th>Redfish Endpoint</th>
+        <th>IPMI Host</th>
+        <th>BMC User</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr :for={bm <- @bare_metals} id={"bare-metal-#{bm.mac}"}>
+        <td>
+          <.link navigate={~p"/dashboard/bare-metals/#{bm.mac}"} style="font-family: monospace;">
+            {bm.mac}
+          </.link>
+        </td>
+        <td>{bm.hostname || "-"}</td>
+        <td style="font-family: monospace; font-size: 0.8125rem; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+          {bm.redfish_endpoint || "-"}
+        </td>
+        <td style="font-family: monospace;">{bm.ipmi_host || "-"}</td>
+        <td>{bm.bmc_username || "-"}</td>
+        <td>
+          <div class="btn-group">
+            <.link navigate={~p"/dashboard/bare-metals/#{bm.mac}"} class="btn btn-outline btn-sm">
+              View
+            </.link>
+            <a
+              class="btn btn-outline btn-sm"
+              phx-click={JS.patch(~p"/dashboard/bare-metals/#{bm.mac}/edit")}
+            >
+              Edit
+            </a>
+            <button
+              class="btn btn-danger btn-sm"
+              phx-click="delete"
+              phx-value-mac={bm.mac}
+              data-confirm="Delete this bare metal host?"
+            >
+              Delete
+            </button>
+          </div>
+        </td>
+      </tr>
+      <tr :if={@bare_metals == []}>
+        <td colspan="6" style="text-align: center; color: var(--color-text-muted); padding: 2rem;">
+          No bare metal hosts registered yet. Add one to get started.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>

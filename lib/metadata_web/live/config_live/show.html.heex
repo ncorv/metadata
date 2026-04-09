@@ -1,0 +1,235 @@
+    <.back navigate={~p"/dashboard/configs"} />
+
+    <div class="page-header">
+      <h1>Config: <span style="font-family: monospace;">{@config.mac}</span></h1>
+      <div class="btn-group">
+        <.link navigate={~p"/dashboard/configs/#{@config.mac}/edit"} class="btn btn-primary btn-sm">Edit</.link>
+        <button class="btn btn-danger btn-sm" phx-click="delete" data-confirm="Delete?">Delete</button>
+      </div>
+    </div>
+
+    <%!-- Basic Info --%>
+    <div class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Basic Info</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-label">MAC</div>
+          <div class="detail-value" style="font-family: monospace;">{@config.mac}</div>
+          <div class="detail-label">Hostname</div>
+          <div class="detail-value">{@config.hostname || "-"}</div>
+          <div class="detail-label">FQDN</div>
+          <div class="detail-value">{@config.fqdn || "-"}</div>
+          <div class="detail-label">Locale</div>
+          <div class="detail-value">{@config.locale || "-"}</div>
+          <div class="detail-label">Timezone</div>
+          <div class="detail-value">{@config.timezone || "-"}</div>
+          <div class="detail-label">SSH Password Auth</div>
+          <div class="detail-value">{show_bool(@config.ssh_pwauth)}</div>
+          <div class="detail-label">Manage /etc/hosts</div>
+          <div class="detail-value">{show_bool(@config.manage_etc_hosts)}</div>
+          <div class="detail-label">Manage resolv.conf</div>
+          <div class="detail-value">{show_bool(@config.manage_resolv_conf)}</div>
+          <div class="detail-label">Final Message</div>
+          <div class="detail-value">{@config.final_message || "-"}</div>
+        </div>
+      </div>
+    </div>
+
+    <%!-- Packages --%>
+    <div class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Packages</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-label">Packages</div>
+          <div class="detail-value">{show_list(@config.packages)}</div>
+          <div class="detail-label">Package Update</div>
+          <div class="detail-value">{show_bool(@config.package_update)}</div>
+          <div class="detail-label">Package Upgrade</div>
+          <div class="detail-value">{show_bool(@config.package_upgrade)}</div>
+          <div class="detail-label">Reboot If Required</div>
+          <div class="detail-value">{show_bool(@config.package_reboot_if_required)}</div>
+        </div>
+      </div>
+    </div>
+
+    <%!-- Commands --%>
+    <div class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Commands</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-label">runcmd</div>
+          <div class="detail-value"><pre style="margin:0;font-size:0.8125rem;">{show_list(@config.runcmd)}</pre></div>
+          <div class="detail-label">bootcmd</div>
+          <div class="detail-value"><pre style="margin:0;font-size:0.8125rem;">{show_list(@config.bootcmd)}</pre></div>
+        </div>
+      </div>
+    </div>
+
+    <%!-- Users --%>
+    <div :if={@config.users != []} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Users ({length(@config.users)})</div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Name</th><th>Shell</th><th>Groups</th><th>Sudo</th><th>SSH Keys</th></tr></thead>
+          <tbody>
+            <tr :for={user <- @config.users}>
+              <td>{user.name}</td>
+              <td>{user.shell || "-"}</td>
+              <td>{show_list(user.groups)}</td>
+              <td>{user.sudo || "-"}</td>
+              <td>{length(user.ssh_authorized_keys || [])}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <%!-- Groups --%>
+    <div :if={@config.groups != []} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Groups ({length(@config.groups)})</div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Name</th><th>Members</th></tr></thead>
+          <tbody>
+            <tr :for={group <- @config.groups}><td>{group.name}</td><td>{show_list(group.members)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <%!-- Write Files --%>
+    <div :if={@config.write_files != []} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Write Files ({length(@config.write_files)})</div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Path</th><th>Owner</th><th>Permissions</th><th>Encoding</th></tr></thead>
+          <tbody>
+            <tr :for={wf <- @config.write_files}>
+              <td style="font-family: monospace;">{wf.path}</td>
+              <td>{wf.owner}</td>
+              <td>{wf.permissions}</td>
+              <td>{wf.encoding}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <%!-- SSH --%>
+    <div :if={@config.ssh} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">SSH</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-label">Emit Keys to Console</div>
+          <div class="detail-value">{show_bool(@config.ssh.emit_keys_to_console)}</div>
+        </div>
+      </div>
+    </div>
+
+    <%!-- Phone Home --%>
+    <div :if={@config.phone_home} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Phone Home</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-label">URL</div>
+          <div class="detail-value">{@config.phone_home.url}</div>
+          <div class="detail-label">Post</div>
+          <div class="detail-value">{@config.phone_home.post}</div>
+          <div class="detail-label">Tries</div>
+          <div class="detail-value">{@config.phone_home.tries}</div>
+        </div>
+      </div>
+    </div>
+
+    <%!-- Power State --%>
+    <div :if={@config.power_state} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Power State</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-label">Mode</div>
+          <div class="detail-value">{@config.power_state.mode}</div>
+          <div class="detail-label">Delay</div>
+          <div class="detail-value">{@config.power_state.delay}</div>
+          <div class="detail-label">Timeout</div>
+          <div class="detail-value">{@config.power_state.timeout}</div>
+          <div class="detail-label">Message</div>
+          <div class="detail-value">{@config.power_state.message || "-"}</div>
+        </div>
+      </div>
+    </div>
+
+    <%!-- Storage --%>
+    <div :if={@config.disk_setups != []} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Disk Setups ({length(@config.disk_setups)})</div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Device</th><th>Table Type</th><th>Overwrite</th></tr></thead>
+          <tbody>
+            <tr :for={ds <- @config.disk_setups}><td>{ds.device}</td><td>{ds.table_type}</td><td>{show_bool(ds.overwrite)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div :if={@config.mount_entries != []} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Mount Entries ({length(@config.mount_entries)})</div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Device</th><th>Mountpoint</th><th>Filesystem</th><th>Options</th></tr></thead>
+          <tbody>
+            <tr :for={me <- @config.mount_entries}><td>{me.device}</td><td>{me.mountpoint}</td><td>{me.filesystem}</td><td>{me.options || "-"}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <%!-- Network --%>
+    <div :if={@config.resolv_conf} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Resolv Conf</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-label">Domain</div>
+          <div class="detail-value">{@config.resolv_conf.domain || "-"}</div>
+          <div class="detail-label">Nameservers</div>
+          <div class="detail-value">{show_list(@config.resolv_conf.nameservers)}</div>
+          <div class="detail-label">Search Domains</div>
+          <div class="detail-value">{show_list(@config.resolv_conf.searchdomains)}</div>
+        </div>
+      </div>
+    </div>
+
+    <div :if={@config.ntp} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">NTP</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-label">Enabled</div>
+          <div class="detail-value">{show_bool(@config.ntp.enabled)}</div>
+          <div class="detail-label">Client</div>
+          <div class="detail-value">{@config.ntp.ntp_client || "-"}</div>
+          <div class="detail-label">Servers</div>
+          <div class="detail-value">{show_list(@config.ntp.servers)}</div>
+          <div class="detail-label">Pools</div>
+          <div class="detail-value">{show_list(@config.ntp.pools)}</div>
+        </div>
+      </div>
+    </div>
+
+    <%!-- Instance --%>
+    <div :if={@config.instance} class="card" style="margin-bottom: 1rem;">
+      <div class="card-header">Instance</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-label">Distro</div>
+          <div class="detail-value">{@config.instance.distro}</div>
+          <div class="detail-label">Status</div>
+          <div class="detail-value"><span class={"status status-#{@config.instance.status}"}>{@config.instance.status}</span></div>
+          <div class="detail-label">Provision Stage</div>
+          <div class="detail-value">{@config.instance.provision_stage || "-"}</div>
+          <div class="detail-label">Image URL</div>
+          <div class="detail-value">{@config.instance.image_url}</div>
+        </div>
+        <div style="margin-top: 0.75rem;">
+          <.link navigate={~p"/dashboard/instances/#{@config.instance.config_mac}"} class="btn btn-outline btn-sm">View Instance</.link>
+        </div>
+      </div>
+    </div>

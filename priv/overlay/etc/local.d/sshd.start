@@ -1,0 +1,18 @@
+#!/bin/ash
+# sshd.start ... starts OpenSSH in the ephemeral Alpine provisioning environment.
+# Allows remote debugging via ssh root@<ip> (no password).
+
+apk add --no-cache openssh 2>/dev/null || true
+ssh-keygen -A 2>/dev/null || true
+
+# Allow root login with empty password
+mkdir -p /etc/ssh
+cat > /etc/ssh/sshd_config <<'EOF'
+PermitRootLogin yes
+PermitEmptyPasswords yes
+PasswordAuthentication yes
+UsePAM no
+EOF
+
+/usr/sbin/sshd
+echo "[sshd] started ... ssh root@$(hostname -i 2>/dev/null || echo '?') (no password)" > /dev/console

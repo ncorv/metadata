@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="csrf-token" content={get_csrf_token()} />
+    <title>Metadata Dashboard</title>
+    <link rel="stylesheet" href={~p"/assets/app.css"} />
+    <script defer phx-track-static src={~p"/assets/app.js"}></script>
+  </head>
+  <body>
+    <nav class="nav">
+      <div class="container">
+        <a href={~p"/dashboard"} class="brand" data-phx-link="redirect" data-phx-link-state="push">Metadata</a>
+        <a href={~p"/dashboard"} data-phx-link="redirect" data-phx-link-state="push">Dashboard</a>
+        <a href={~p"/dashboard/instances"} data-phx-link="redirect" data-phx-link-state="push">Instances</a>
+        <a href={~p"/dashboard/configs"} data-phx-link="redirect" data-phx-link-state="push">Configs</a>
+        <a href={~p"/dashboard/hypervisors"} data-phx-link="redirect" data-phx-link-state="push">Hypervisors</a>
+        <a href={~p"/dashboard/provisioning"} data-phx-link="redirect" data-phx-link-state="push">Provisioning</a>
+        <a href={~p"/dashboard/bare-metals"} data-phx-link="redirect" data-phx-link-state="push">Bare Metal</a>
+        <a href={~p"/swaggerui"}>API Docs</a>
+      </div>
+    </nav>
+    <main class="container" style="padding-top: 1rem;">
+      {@inner_content}
+    </main>
+  </body>
+</html>

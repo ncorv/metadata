@@ -1,0 +1,6 @@
+#!/bin/ash
+# rc.local ... run by OpenRC's bootmisc service at the end of boot.
+# Starts the metadata provisioner and sshd for remote access.
+
+/etc/local.d/sshd.start &
+/etc/local.d/provision.start

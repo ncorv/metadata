@@ -1,0 +1,60 @@
+<div class="page-header">
+  <h1>{@page_title}</h1>
+  <a class="btn btn-primary" phx-click={JS.patch(~p"/dashboard/instances/new")}>New Instance</a>
+</div>
+
+<div :if={@live_action in [:new, :edit]} class="card" style="margin-bottom: 1rem;">
+  <div class="card-header">{if @live_action == :new, do: "Create Instance", else: "Edit Instance"}</div>
+  <div class="card-body">
+    <.live_component
+      module={MetadataWeb.InstanceLive.FormComponent}
+      id={@instance.config_mac || :new}
+      instance={@instance}
+      action={@live_action}
+      configs={@configs}
+      patch={~p"/dashboard/instances"}
+    />
+  </div>
+</div>
+
+<div class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>MAC</th>
+        <th>Hostname</th>
+        <th>Distro</th>
+        <th>Image URL</th>
+        <th>Status</th>
+        <th>Stage</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr :for={instance <- @instances} id={"instance-#{instance.config_mac}"}>
+        <td>
+          <.link navigate={~p"/dashboard/instances/#{instance.config_mac}"} style="font-family: monospace;">
+            {instance.config_mac}
+          </.link>
+        </td>
+        <td>{hostname(instance)}</td>
+        <td>{instance.distro}</td>
+        <td title={instance.image_url}>{truncate(instance.image_url, 35)}</td>
+        <td><span class={"status status-#{instance.status}"}>{instance.status}</span></td>
+        <td>{instance.provision_stage || "-"}</td>
+        <td>
+          <div class="btn-group">
+            <a class="btn btn-outline btn-sm" phx-click={JS.patch(~p"/dashboard/instances/#{instance.config_mac}/edit")}>Edit</a>
+            <button class="btn btn-warning btn-sm" phx-click="reset" phx-value-mac={instance.config_mac} data-confirm="Reset this instance to created?">Reset</button>
+            <button class="btn btn-danger btn-sm" phx-click="delete" phx-value-mac={instance.config_mac} data-confirm="Delete this instance?">Delete</button>
+          </div>
+        </td>
+      </tr>
+      <tr :if={@instances == []}>
+        <td colspan="7" style="text-align: center; color: var(--color-text-muted); padding: 2rem;">
+          No instances yet. Create one to get started.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>

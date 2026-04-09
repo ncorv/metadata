@@ -1,0 +1,101 @@
+<div>
+  <.simple_form
+    for={@form}
+    id={"bare-metal-form-#{@id}"}
+    phx-target={@myself}
+    phx-change="validate"
+    phx-submit="save"
+  >
+    <%!-- MAC is editable only on create; readonly on edit --%>
+    <div :if={@action == :new}>
+      <.input
+        field={@form[:mac]}
+        type="text"
+        label="MAC Address (PXE boot MAC)"
+        placeholder="aa:bb:cc:dd:ee:ff"
+      />
+    </div>
+    <div :if={@action == :edit} style="margin-bottom: 1rem;">
+      <label style="display: block; font-weight: 500; margin-bottom: 0.25rem;">MAC Address</label>
+      <div style="font-family: monospace; padding: 0.5rem; background: var(--color-bg-muted, #f5f5f5); border-radius: 4px;">
+        {@bare_metal.mac}
+      </div>
+      <input type="hidden" name="bare_metal[mac]" value={@bare_metal.mac} />
+    </div>
+
+    <.input
+      field={@form[:hostname]}
+      type="text"
+      label="Hostname (optional)"
+      placeholder="e.g. prod-node-01"
+    />
+
+    <p style="font-weight: 600; margin: 1rem 0 0.25rem; border-bottom: 1px solid var(--color-border, #e5e7eb); padding-bottom: 0.25rem;">
+      Redfish
+    </p>
+
+    <.input
+      field={@form[:redfish_endpoint]}
+      type="text"
+      label="Redfish System Endpoint (full URL)"
+      placeholder="https://192.168.1.100/redfish/v1/Systems/1"
+    />
+
+    <p style="font-weight: 600; margin: 1rem 0 0.25rem; border-bottom: 1px solid var(--color-border, #e5e7eb); padding-bottom: 0.25rem;">
+      IPMI
+    </p>
+
+    <.input
+      field={@form[:ipmi_host]}
+      type="text"
+      label="IPMI Host (IP address)"
+      placeholder="192.168.1.200"
+    />
+
+    <.input
+      field={@form[:vnc_port]}
+      type="number"
+      label="VNC Port"
+    />
+
+    <p style="font-weight: 600; margin: 1rem 0 0.25rem; border-bottom: 1px solid var(--color-border, #e5e7eb); padding-bottom: 0.25rem;">
+      BMC Credentials (shared for Redfish + IPMI)
+    </p>
+
+    <.input
+      field={@form[:bmc_username]}
+      type="text"
+      label="BMC Username"
+      placeholder="admin"
+    />
+
+    <.input
+      field={@form[:bmc_vendor]}
+      type="select"
+      label="BMC Vendor (optional)"
+      options={[{"Not set", ""}, {"Supermicro", "supermicro"}, {"ASRock", "asrock"}]}
+    />
+
+    <div>
+      <.input
+        field={@form[:bmc_password]}
+        type="password"
+        label="BMC Password"
+        placeholder="••••••••"
+      />
+      <p
+        :if={@action == :edit and @has_existing_password}
+        style="font-size: 0.8125rem; color: var(--color-text-muted); margin-top: 0.25rem;"
+      >
+        A password is already on file. Leave blank to keep it, or enter a new one to replace it.
+      </p>
+    </div>
+
+    <:actions>
+      <.link patch={@patch} class="btn btn-outline">Cancel</.link>
+      <button type="submit" class="btn btn-primary">
+        {if @action == :new, do: "Add Host", else: "Save Changes"}
+      </button>
+    </:actions>
+  </.simple_form>
+</div>

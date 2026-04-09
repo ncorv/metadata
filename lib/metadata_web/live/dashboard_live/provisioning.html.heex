@@ -1,0 +1,102 @@
+<.back navigate={~p"/dashboard"} />
+
+<div class="page-header">
+  <h1>Provisioning Live</h1>
+</div>
+
+<%!-- Active Provisioning --%>
+<div :if={@trackers != []} style="margin-bottom: 1.5rem;">
+  <h2 style="font-size: 1.125rem; font-weight: 600; margin-bottom: 0.75rem;">
+    Active ({length(@trackers)})
+  </h2>
+
+  <div :for={t <- @trackers} class="provision-card">
+    <div class="provision-card-header">
+      <div>
+        <span class="provision-card-mac">
+          <.link navigate={~p"/dashboard/instances/#{t.mac}"}>{t.mac}</.link>
+        </span>
+        <span class="provision-card-meta" style="margin-left: 0.5rem;">
+          Stage: {t.stage} &middot; {format_ms(t.stuck_for_ms)} &middot; {t.attempts} attempts
+        </span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+        <%!-- Gate status badge --%>
+        <span :if={t.gate == :held} class={"gate-badge gate-badge--#{if t.gate_stage, do: "armed", else: "holding"}"}>
+          <%= if t.gate_stage do %>
+            ⏸ Armed: {t.gate_stage}
+          <% else %>
+            ⏸ Holding
+          <% end %>
+        </span>
+
+        <%!-- Stage-select hold form --%>
+        <form phx-submit="hold" style="display: flex; align-items: center; gap: 0.35rem;">
+          <input type="hidden" name="mac" value={Metadata.Net.normalize_mac(t.mac)} />
+          <select name="stage" class="gate-stage-select">
+            <option :for={{label, val} <- @gate_stages} value={val}>{label}</option>
+          </select>
+          <button type="submit" class="btn btn-warning btn-sm">Arm Hold</button>
+        </form>
+
+        <button class="btn btn-success btn-sm" phx-click="resume" phx-value-mac={Metadata.Net.normalize_mac(t.mac)}>
+          Resume
+        </button>
+      </div>
+    </div>
+
+    <%!-- Pipeline visualization via React hook --%>
+    <div
+      id={"pipeline-#{Metadata.Net.normalize_mac(t.mac)}"}
+      phx-hook="Pipeline"
+      phx-update="ignore"
+      data-stages={Jason.encode!(@tracker_stages)}
+      data-current={to_string(t.stage)}
+      data-gate={Jason.encode!(nil)}
+    >
+    </div>
+
+    <%!-- Timeline via React hook --%>
+    <div
+      id={"timeline-#{Metadata.Net.normalize_mac(t.mac)}"}
+      phx-hook="Timeline"
+      phx-update="ignore"
+      data-transitions={Jason.encode!(format_transitions(t[:transitions] || []))}
+      data-events={Jason.encode!(format_events(t[:last_events] || []))}
+      style="margin-top: 0.75rem; max-height: 200px; overflow-y: auto;"
+    >
+    </div>
+  </div>
+</div>
+
+<div :if={@trackers == []} class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-body" style="text-align: center; color: var(--color-text-muted); padding: 2rem;">
+    No active provisioning. Machines will appear here when they PXE boot.
+  </div>
+</div>
+
+<%!-- Error Instances --%>
+<div :if={@error_instances != []} class="card">
+  <div class="card-header" style="background: #f8d7da; color: #842029;">
+    Error Instances ({length(@error_instances)})
+  </div>
+  <div class="card-body">
+    <table>
+      <thead><tr><th>MAC</th><th>Distro</th><th>Last Stage</th><th>Actions</th></tr></thead>
+      <tbody>
+        <tr :for={inst <- @error_instances}>
+          <td style="font-family: monospace;">
+            <.link navigate={~p"/dashboard/instances/#{inst.config_mac}"}>{inst.config_mac}</.link>
+          </td>
+          <td>{inst.distro}</td>
+          <td>{inst.provision_stage || "-"}</td>
+          <td>
+            <button class="btn btn-warning btn-sm" phx-click="reset" phx-value-mac={inst.config_mac} data-confirm="Reset to re-provision?">
+              Reset
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

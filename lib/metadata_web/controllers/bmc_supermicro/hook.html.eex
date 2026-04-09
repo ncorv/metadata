@@ -1,0 +1,234 @@
+<style>
+/* Strip the BMC page down to just the VNC canvas.
+   Avoid "all: unset" — it breaks ATEN's internal layout calculations. */
+html, body { margin: 0 !important; padding: 0 !important;
+             background: #000 !important; overflow: hidden; }
+.container { margin: 0 !important; padding: 0 !important; width: auto !important; }
+.container > table { margin: 0; padding: 0; border-spacing: 0; }
+/* Hide chrome — keep elements in DOM so ATEN JS can still bind to them */
+nav.navbar, .modal, .card, #dialog { position: absolute !important;
+  left: -9999px !important; width: 1px !important; height: 1px !important;
+  overflow: hidden !important; }
+/* Canvas area flush to edges */
+.jumbotron { margin: 0 !important; padding: 0 !important;
+             background: #000 !important; }
+#noVNC_container { margin: 0 !important; padding: 0 !important;
+                   background: #000 !important; }
+#noVNC_canvas { display: block; cursor: default; }
+/* Hide the virtual keyboard trigger and its preceding <br> */
+.keyboardInputInitiator, .keyboardInputInitiator + br { display: none !important; }
+#noVNC_container > br { display: none !important; }
+</style>
+<script>
+// ATEN scripts use Util.get_include_uri() → INCLUDE_URI for dynamic loads
+var INCLUDE_URI = '<%= base %>/novnc/include/';
+
+// SmcCsrfInsert lives in util.js and calls window.opener.top which is
+// null inside an iframe.  We can't block util.js from declaring it
+// (that would kill the whole script), so instead we neuter
+// window.opener BEFORE util.js loads — the real SmcCsrfInsert will
+// still run but window.opener.top won't throw because we give it a
+// safe stub.
+if (!window.opener) {
+  window.opener = { top: { topmenu: { update_csrf_token: function(){} } } };
+}
+
+// Redirect WebSocket connections to our proxy handler
+(function() {
+  var OrigWS = window.WebSocket;
+  window.WebSocket = function(url, protocols) {
+    try {
+      var u = new URL(url, window.location.origin);
+      u.pathname = '<%= ws_path %>';
+      url = u.toString();
+    } catch(e) {}
+    return new OrigWS(url, protocols);
+  };
+  window.WebSocket.prototype = OrigWS.prototype;
+  window.WebSocket.CONNECTING = OrigWS.CONNECTING;
+  window.WebSocket.OPEN       = OrigWS.OPEN;
+  window.WebSocket.CLOSING    = OrigWS.CLOSING;
+  window.WebSocket.CLOSED     = OrigWS.CLOSED;
+})();
+
+// --- FBU loop fix ---
+// The ATEN client's frame loop can permanently stall when the BMC
+// sends a partial FBU response.  The incomplete data sits at the
+// front of the Websock receive queue (_rQ), blocking all subsequent
+// message processing.  Simply re-sending the FBU request doesn't
+// help because the new response data accumulates BEHIND the stuck
+// header.
+//
+// Fix: watchdog detects the stall, flushes the receive queue,
+// drops in-flight data for 200ms, then requests a fresh full frame.
+(function() {
+  var waitPoll = setInterval(function() {
+    if (typeof UI === 'undefined' || !UI.rfb) return;
+    if (UI.rfb._rfb_state !== 'normal') return;
+    clearInterval(waitPoll);
+
+    __kvmLog('[KVM] ATEN client connected');
+
+    // --- Focus ---
+    try { UI.displayFocus(); } catch(e) {}
+    var c = document.getElementById('noVNC_canvas');
+    if (c) {
+      c.setAttribute('tabindex', '0');
+      c.focus();
+      document.addEventListener('click', function() {
+        c.focus();
+        try { UI.displayFocus(); } catch(e) {}
+      }, true);
+      c.addEventListener('mouseover', function() {
+        c.focus();
+        try { UI.displayFocus(); } catch(e) {}
+      });
+    }
+
+    var rfb = UI.rfb;
+    var sock = rfb._sock;
+    var fbuCount = 0;
+    var lastFbuTime = Date.now();
+    var fbuReqCount = 0;
+    var recovering = false;
+
+    // --- Manual redraw (panic button) ---
+    // Exposed as window.kvmRedraw() so the parent frame can call it.
+    // Flushes the receive queue, drops in-flight data, and requests
+    // a full non-incremental frame from the BMC.
+    window.kvmRedraw = function() {
+      if (recovering || rfb._rfb_state !== 'normal') return;
+      recovering = true;
+      var savedOnMsg = sock._websocket.onmessage;
+      sock._websocket.onmessage = function() {};
+      sock._rQ = [];
+      sock._rQi = 0;
+      if (rfb._msgTimer) {
+        cancelAnimationFrame(rfb._msgTimer);
+        clearTimeout(rfb._msgTimer);
+        rfb._msgTimer = null;
+      }
+      setTimeout(function() {
+        sock._rQ = [];
+        sock._rQi = 0;
+        sock._websocket.onmessage = savedOnMsg;
+        sock.send(RFB.messages.fbUpdateRequest(
+          0, 0, 0, rfb._fb_width, rfb._fb_height));
+        fbuReqCount++;
+        recovering = false;
+        __kvmLog('[KVM] manual redraw triggered');
+      }, 300);
+    };
+
+    // --- Performance: fast _decode_message ---
+    // ATEN's Websock._decode_message pushes bytes one at a time:
+    //   for (i = 0; i < u8.length; i++) this._rQ.push(u8[i])
+    // For large AST2100 frames (70+ KB), this is the bottleneck.
+    // Replace with chunked push.apply — ~10x faster.
+    sock._decode_message = function(data) {
+      if (this._mode === 'binary') {
+        var u8 = new Uint8Array(data);
+        var CHUNK = 32768;
+        for (var i = 0; i < u8.length; i += CHUNK) {
+          var end = Math.min(i + CHUNK, u8.length);
+          Array.prototype.push.apply(
+            this._rQ, Array.prototype.slice.call(u8, i, end));
+        }
+      } else {
+        var str = data;
+        for (var j = 0; j < str.length; j++)
+          this._rQ.push(str.charCodeAt(j));
+      }
+    };
+
+    // --- Fix render starvation ---
+    // ATEN's _recv_message calls _handle_message synchronously for
+    // every incoming WebSocket message.  When the screen is busy
+    // (htop, etc.), messages arrive every 1-2ms — the browser
+    // processes them back-to-back and never yields to its rendering
+    // pipeline.  putImageData writes pixels to the canvas buffer,
+    // but the browser never composites them to the screen.
+    //
+    // Fix: replace the WS onmessage handler.  Decode data
+    // immediately (push to rQ), but defer _handle_message to a
+    // requestAnimationFrame callback.  This guarantees the browser
+    // composites at least once between processing batches.
+    sock._websocket.onmessage = function(e) {
+      try { sock._decode_message(e.data); } catch(ex) {}
+      if (!rfb._msgTimer && sock.rQlen() > 0) {
+        rfb._msgTimer = requestAnimationFrame(function() {
+          rfb._msgTimer = null;
+          try { rfb._handle_message(); } catch(ex) {}
+        });
+      }
+    };
+
+    // --- Instrument _insyde_FBUReq to track requests ---
+    var origFBUReq = rfb._insyde_FBUReq.bind(rfb);
+    rfb._insyde_FBUReq = function() {
+      fbuReqCount++;
+      origFBUReq();
+    };
+
+    // --- Instrument _insyde_framebufferUpdate to track decodes ---
+    var origFBUpdate = rfb._insyde_framebufferUpdate.bind(rfb);
+    rfb._insyde_framebufferUpdate = function() {
+      var ret = origFBUpdate();
+      if (ret) {
+        fbuCount++;
+        lastFbuTime = Date.now();
+      }
+      return ret;
+    };
+
+    // --- FBU watchdog ---
+    // Checks every 2s.  If no FBU decoded in the last 2s:
+    //   rQ > 0  → stream desync: flush rQ, drop in-flight, re-request
+    //   rQ == 0 → BMC stopped sending: just re-request
+    setInterval(function() {
+      if (rfb._rfb_state !== 'normal' || recovering) return;
+      var elapsed = Date.now() - lastFbuTime;
+      if (elapsed < 2000) return;
+
+      var rQlen = sock.rQlen();
+      __kvmLog('[KVM] watchdog: no FBU for ' + elapsed +
+        'ms (fbu=' + fbuCount + ' req=' + fbuReqCount +
+        ' rQ=' + rQlen + ')');
+
+      if (rQlen > 0) {
+        // Stuck data at front of receive queue.  Recovery:
+        // drop incoming data for 200ms, clear rQ, re-request.
+        recovering = true;
+        var savedOnMsg = sock._websocket.onmessage;
+        sock._websocket.onmessage = function() {};
+        sock._rQ = [];
+        sock._rQi = 0;
+        setTimeout(function() {
+          sock._rQ = [];
+          sock._rQi = 0;
+          sock._websocket.onmessage = savedOnMsg;
+          sock.send(RFB.messages.fbUpdateRequest(
+            0, 0, 0, rfb._fb_width, rfb._fb_height));
+          fbuReqCount++;
+          recovering = false;
+          __kvmLog('[KVM] watchdog: rQ flushed, sent full FBU request');
+        }, 200);
+      } else {
+        fbuReqCount++;
+        origFBUReq();
+      }
+    }, 2000);
+
+    // --- Periodic status ---
+    setInterval(function() {
+      console.log('[KVM Stats] fbu=' + fbuCount +
+        ' req=' + fbuReqCount +
+        ' rQ=' + sock.rQlen() +
+        ' rQi=' + sock._rQi +
+        ' recovering=' + recovering +
+        ' state=' + rfb._rfb_state);
+    }, 3000);
+
+  }, 500);
+})();
+</script>

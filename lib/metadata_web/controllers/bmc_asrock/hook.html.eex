@@ -1,0 +1,434 @@
+<script>
+// --- Isolate sessionStorage ---
+// AMI H5Viewer stores a "launched" flag in sessionStorage on first load.
+// If it finds the flag already set on a subsequent load (same browser tab,
+// same origin, but a new token/iframe src), it shows
+// "H5Viewer window is reloaded. Kindly relaunch H5Viewer" and refuses to
+// start. This happens whenever the KVM card is closed and reopened because
+// a new token generates a new iframe src, but sessionStorage persists
+// within the same tab across same-origin navigations.
+//
+// Fix: give the viewer its own isolated in-memory sessionStorage so it
+// always sees a fresh session, regardless of what the real sessionStorage
+// contains from previous loads.
+(function() {
+  var _s = {};
+  var _stub = {
+    getItem:    function(k)    { return Object.prototype.hasOwnProperty.call(_s, k) ? _s[k] : null; },
+    setItem:    function(k, v) { _s[k] = String(v); },
+    removeItem: function(k)    { delete _s[k]; },
+    clear:      function()     { _s = {}; },
+    key:        function(i)    { return Object.keys(_s)[i] || null; },
+    get length()               { return Object.keys(_s).length; }
+  };
+  try {
+    Object.defineProperty(window, 'sessionStorage', { configurable: true, get: function() { return _stub; } });
+  } catch(e) {}
+})();
+
+// --- Stub window.opener ---
+// The viewer is normally opened as a popup from the BMC's main UI.
+// window.opener.CONSTANTS, privilege_id, kvm_access, and vmedia_access
+// are read during initialization. We provide them since we embed the
+// viewer in an iframe with no opener.
+window.opener = {
+  CONSTANTS: {
+    CALLBACK: 1, USER: 2, OPERATOR: 3, ADMIN: 4, OEM: 5,
+    FIXED_USER_COUNT: 2,
+    KVM_SESS_RECON_FLG: true,
+    CD_SERVER_APP_FLAG: false,
+    VMEDIA_MAX_COUNT_FLAG: false,
+    HOST_CURSOR_ENABLED_FLAG: false
+  },
+  privilege_id: <%= privilege %>,
+  kvm_access: 1,
+  vmedia_access: 1,
+  $: function() { return { removeAttr: function(){}, attr: function(){} }; }
+};
+// Also set window-level CONSTANTS (the JS sets this itself, but having
+// it before the script loads prevents race conditions)
+window.CONSTANTS = window.opener.CONSTANTS;
+
+// --- Inject pre-fetched KVM session info ---
+// The viewer normally fetches GET /api/kvm/token during init to get the KVM
+// token and session data. We pre-fetch this during session creation and
+// inject it here so the viewer has it immediately. The viewer reads from
+// window.session_info which contains: token, session (QSESSIONID), client_ip,
+// server_ip.
+<%= session_info_js %>
+
+// Debug flag — set window.__kvmDebug = true in the browser console to
+// enable verbose KVM protocol and proxy logging.
+window.__kvmDebug = false;
+function __kvmLog() { if (window.__kvmDebug) console.log.apply(console, arguments); }
+
+// --- KVM protocol monitor ---
+// Instrument the entire video pipeline: WS messages → CMD parsing → video
+// decode → canvas repaint. Log queue depths and frame counts so we can
+// see exactly where data stalls.
+(function() {
+  var CMD_NAMES = {
+    1:'HID',2:'SET_BW',3:'SET_FPS',4:'PAUSE',5:'REFRESH',6:'RESUME',
+    7:'SET_COMPRESS',8:'STOP_SESSION',9:'BLANK',10:'MOUSE_MODE',
+    11:'GET_FULL',12:'ENC_ON',13:'ENC_OFF',14:'ENC_STATUS',
+    15:'INIT_ENC',16:'BW_REQ',17:'BW_RESP',18:'VALIDATE',
+    19:'VALIDATED',20:'KBD_LED',21:'WEB_TOKEN',22:'MAX_SESS',
+    23:'CONN_ALLOWED',24:'MEDIA_STATE',25:'VIDEO_PKT',
+    26:'PREVIEWER',27:'PREVIEW_CAP',28:'MOUSE_SET',
+    32:'KVM_SHARE',33:'SOCK_STATUS',34:'POWER_STATUS',
+    35:'POWER_REQ',36:'POWER_RESP',37:'SERVICE_INFO',
+    38:'MEDIA_INFO',39:'ACTIVE_CLIENTS',40:'GET_MACRO',
+    41:'SET_MACRO',48:'IPMI_REQ',49:'IPMI_RESP',
+    50:'SET_MASTER',51:'DISP_LOCK',52:'DISP_CTRL',
+    53:'MEDIA_LIC',54:'KVM_DISC',55:'KBD_LANG',
+    56:'MEDIA_FREE',57:'KEEPALIVE',58:'CONN_COMPLETE',
+    59:'CONN_FAILED',60:'FPS_DIFF',61:'KBD_QUEUE'
+  };
+  window.__kvmStats = {
+    wsMsgCount: 0, wsMsgBytes: 0,
+    cmdCounts: {}, videoPkts: 0, videoBytes: 0,
+    framesReceived: 0, framesDecoded: 0, framesDrawn: 0,
+    workerPostCount: 0, workerMsgCount: 0,
+    lastLogTime: Date.now(), errors: []
+  };
+  // Periodic stats dump — always on for operational telemetry
+  setInterval(function() {
+    var s = window.__kvmStats;
+    var elapsed = ((Date.now() - s.lastLogTime) / 1000).toFixed(1);
+    var topCmds = Object.keys(s.cmdCounts).sort(function(a,b){return s.cmdCounts[b]-s.cmdCounts[a]}).slice(0,8).map(function(k){return (CMD_NAMES[k]||k)+'='+s.cmdCounts[k]}).join(' ');
+    console.log('[KVM Stats] ' + elapsed + 's | ws:' + s.wsMsgCount + '/' + (s.wsMsgBytes/1024).toFixed(0) + 'KB | video:' + s.videoPkts + 'pkts/' + (s.videoBytes/1024).toFixed(0) + 'KB | frames recv:' + s.framesReceived + ' decode:' + s.framesDecoded + ' draw:' + s.framesDrawn + ' | worker post:' + s.workerPostCount + ' msg:' + s.workerMsgCount + ' | cmds: ' + topCmds);
+    if (s.errors.length > 0) {
+      console.warn('[KVM Errors]', s.errors.slice(-5));
+      s.errors = [];
+    }
+    // Viewer state: queue depths, backpressure, buffer positions
+    if (window._video) {
+      var sock = window._video.sock;
+      console.log('[KVM State] running:' + window._video.running + ' stopped:' + window._video.stopped + ' validated:' + (sock ? sock.validated : '?') + ' startReadRunning:' + (sock ? sock.startReadRunning : '?') + ' pauseRead:' + (sock ? sock.pauseRead : '?') + ' wsReady:' + (sock && sock.ws ? sock.ws.readyState : '?') + ' bufLen:' + (sock && sock.nwBuffer ? sock.nwBuffer.byteLength : '?') + ' pos:' + (sock ? sock.pos : '?') + ' prevComplete:' + (sock ? sock.prev_complete : '?') + ' reconnecting:' + (sock ? sock.is_reconnecting : '?'));
+    }
+    s.lastLogTime = Date.now();
+  }, 3000);
+  window.__CMD_NAMES = CMD_NAMES;
+})();
+
+// --- Video rendering loop watchdog ---
+// The viewer's startRead() processes all buffered data in a synchronous
+// for(;;) loop, then sets startReadRunning = false so the next onmessage
+// can restart it. BUT — if the loop exits via an early return (e.g.
+// video.running is false on the first call, or an exception escapes),
+// startReadRunning stays true forever and no more data is processed.
+//
+// This watchdog detects the stall condition (data in buffer, loop not
+// running) and kicks it back to life.
+(function() {
+  setInterval(function() {
+    if (!window._video || !window._video.sock) return;
+    var s = window._video.sock;
+    // Condition: startReadRunning is true (loop thinks it's running),
+    // but there IS unread data in the buffer (byteLength > pos + 8)
+    if (s.startReadRunning && s.nwBuffer && s.nwBuffer.byteLength > s.pos + 8) {
+      __kvmLog('[KVM Watchdog] startReadRunning stuck with ' +
+        (s.nwBuffer.byteLength - s.pos) + 'B unread — restarting read loop');
+      s.startReadRunning = false;
+      try { s.startRead.call(s); } catch(e) {
+        console.error('[KVM Watchdog] startRead threw:', e);
+      }
+    }
+    // Also guard: if video.running is false after validation, force it true.
+    // The viewer sets running=true in sendValidateVideoSessionPkt, but if
+    // that was missed (race condition), video stalls.
+    if (s.validated === 1 && window._video.running === false &&
+        window._video.stopped === false) {
+      __kvmLog('[KVM Watchdog] validated but not running — forcing running=true');
+      window._video.running = true;
+    }
+  }, 200);
+})();
+
+// --- Instrument decode Worker ---
+// Wrap Worker constructor to intercept postMessage/onmessage for the
+// decode_worker specifically, so we can trace frame decode requests.
+(function() {
+  var OrigWorker = window.Worker;
+  window.__OrigWorker = OrigWorker;  // keep ref for non-instrumented use
+  window.Worker = function(url, opts) {
+    var rw = typeof __rewriteUrl === 'function' ? __rewriteUrl(url) : url;
+    __kvmLog('[BmcProxy] Worker new:', url, '→', rw);
+    var w = new OrigWorker(rw, opts);
+    var isDecodeWorker = url.indexOf('decode_worker') !== -1;
+    if (isDecodeWorker) {
+      var origPostMessage = w.postMessage.bind(w);
+      w.postMessage = function(msg) {
+        window.__kvmStats.workerPostCount++;
+        if (window.__kvmDebug && msg && msg.header) {
+          console.log('[KVM decode→worker] frame ' + window.__kvmStats.workerPostCount + ': ' +
+            msg.header.SourceModeInfo.X + 'x' + msg.header.SourceModeInfo.Y +
+            ' compress:' + msg.header.CompressData.CompressSize +
+            ' jpeg:' + msg.header.FrameHeader.JPEGTableSelector +
+            ' mode420:' + msg.header.Mode420);
+        } else if (window.__kvmDebug && msg && msg.cmd) {
+          console.log('[KVM decode→worker] cmd:', msg.cmd);
+        }
+        return origPostMessage(msg);
+      };
+      // Instrument worker messages using addEventListener (non-destructive).
+      // Same reasoning as WebSocket: Object.defineProperty on onmessage
+      // shadows the native property and breaks message delivery.
+      w.addEventListener('message', function(evt) {
+        window.__kvmStats.workerMsgCount++;
+        if (evt.data && evt.data.cmd === 'draw') {
+          window.__kvmStats.framesDrawn++;
+          if (window.__kvmDebug && (window.__kvmStats.framesDrawn <= 3 || window.__kvmStats.framesDrawn % 30 === 0)) {
+            console.log('[KVM worker→draw] frame ' + window.__kvmStats.framesDrawn);
+          }
+        } else if (evt.data && evt.data.cmd === 'exception') {
+          console.error('[KVM worker EXCEPTION]', evt.data);
+          window.__kvmStats.errors.push('worker:' + JSON.stringify(evt.data).slice(0, 200));
+        } else if (window.__kvmDebug && evt.data && evt.data.cmd) {
+          console.log('[KVM worker→viewer] cmd:', evt.data.cmd);
+        }
+      });
+      w.addEventListener('error', function(e) {
+        console.error('[KVM decode_worker ERROR]', e.message, e.filename, e.lineno);
+        window.__kvmStats.errors.push('worker_error:' + e.message);
+      });
+    }
+    return w;
+  };
+  window.Worker.prototype = OrigWorker.prototype;
+})();
+
+// --- WebSocket override: /kvm → proxy path ---
+(function() {
+  var OrigWS = window.WebSocket;
+  window.WebSocket = function(url, protocols) {
+    var origUrl = url;
+    try {
+      var u = new URL(url, window.location.origin);
+      u.pathname = '<%= ws_path %>';
+      url = u.toString();
+    } catch(e) {}
+    __kvmLog('[BmcProxy] WS new:', origUrl, '→', url);
+    var ws = new OrigWS(url, protocols);
+    ws.addEventListener('open',  function()  { __kvmLog('[BmcProxy] WS open:', url); });
+    ws.addEventListener('close', function(e) { console.log('[BmcProxy] WS close: code='+e.code, 'clean='+e.wasClean); });
+    ws.addEventListener('error', function(e) { console.warn('[BmcProxy] WS error:', url, e); });
+    // Instrument message flow using addEventListener (non-destructive).
+    // IMPORTANT: Do NOT use Object.defineProperty on ws.onmessage — it
+    // shadows the native WebSocket property and prevents the viewer from
+    // receiving any messages. addEventListener runs alongside onmessage.
+    ws.addEventListener('message', function(evt) {
+      var s = window.__kvmStats;
+      s.wsMsgCount++;
+      var len = evt.data ? (evt.data.byteLength || evt.data.length || 0) : 0;
+      s.wsMsgBytes += len;
+      // Parse CMD type from first 2 bytes if binary
+      if (evt.data instanceof ArrayBuffer && len >= 8) {
+        var dv = new DataView(evt.data);
+        var cmd = dv.getUint16(0, true);
+        var pktSize = dv.getUint32(2, true);
+        var status = dv.getUint16(6, true);
+        s.cmdCounts[cmd] = (s.cmdCounts[cmd] || 0) + 1;
+        if (cmd === 25) {
+          s.videoPkts++;
+          s.videoBytes += len;
+        }
+        // Log non-video commands and first few video packets (debug-only)
+        if (window.__kvmDebug) {
+          var name = window.__CMD_NAMES[cmd] || ('CMD_' + cmd);
+          if (cmd !== 25 && cmd !== 57) {
+            console.log('[KVM WS←BMC] ' + name + '(' + cmd + ') size=' + pktSize + ' status=' + status + ' total=' + len + 'B');
+          } else if (cmd === 25 && s.videoPkts <= 5) {
+            console.log('[KVM WS←BMC] VIDEO_PKT #' + s.videoPkts + ' size=' + pktSize + ' total=' + len + 'B');
+          }
+        }
+      }
+    });
+    return ws;
+  };
+  window.WebSocket.prototype = OrigWS.prototype;
+  window.WebSocket.CONNECTING = OrigWS.CONNECTING;
+  window.WebSocket.OPEN       = OrigWS.OPEN;
+  window.WebSocket.CLOSING    = OrigWS.CLOSING;
+  window.WebSocket.CLOSED     = OrigWS.CLOSED;
+})();
+
+// --- Rewrite absolute paths in fetch/XHR/Worker ---
+// The viewer JS makes requests to many absolute paths on the BMC:
+//   /api/*                    → API proxy (QSESSIONID + CSRF auth)
+//   /app/templates/*, /libs/* → asset proxy (X-Auth-Token auth)
+// We intercept ALL absolute paths that aren't already our /bmc/ routes.
+//
+// viewer.min.js sometimes constructs full absolute URLs (http://host/path)
+// before passing them to $.ajax / fetch — we strip the origin first.
+function __rewriteUrl(url) {
+  if (typeof url !== 'string') return url;
+  // Already our proxy path — leave alone
+  if (url.indexOf('/bmc/') === 0) return url;
+  // Relative path (./foo or ../foo) → normalise to root-relative and recurse
+  if (url.indexOf('./') === 0 || url.indexOf('../') === 0) {
+    try {
+      var resolved = new URL(url, window.location.href).pathname;
+      return __rewriteUrl(resolved);
+    } catch(e) {}
+  }
+  // Full absolute URL pointing at the same origin → extract path and recurse
+  if (url.indexOf('http') === 0) {
+    try {
+      var parsed = new URL(url);
+      if (parsed.origin === window.location.origin) {
+        return __rewriteUrl(parsed.pathname + parsed.search + parsed.hash);
+      }
+    } catch(e) {}
+    // Different origin or unparseable — leave alone
+    return url;
+  }
+  // Root-relative path
+  if (url.charAt(0) !== '/') return url;
+  if (url.indexOf('/api/') === 0) {
+    return '<%= api_base %>' + url.slice(4);              // /api/foo → /bmc/kvm-api/TOKEN/foo
+  }
+  return '<%= base %>' + url;                             // /app/foo → /bmc/kvm-assets/TOKEN/app/foo
+}
+
+(function() {
+  var origFetch = window.fetch;
+  window.fetch = function(input, init) {
+    if (typeof input === 'string') {
+      input = __rewriteUrl(input);
+    } else if (input && input.url) {
+      var rw = __rewriteUrl(input.url);
+      if (rw !== input.url) input = new Request(rw, input);
+    }
+    return origFetch.call(this, input, init);
+  };
+})();
+
+// --- Intercept jQuery.ajax ---
+// 1. Rewrite URLs for all ajax calls
+// 2. Intercept GET /api/kvm/token to return pre-fetched session info
+//    (the token is one-time-use; fetching a new one would invalidate ours)
+(function() {
+  var waitForJQuery = setInterval(function() {
+    if (typeof window.jQuery === 'undefined') return;
+    clearInterval(waitForJQuery);
+    var origAjax = window.jQuery.ajax;
+    window.jQuery.ajax = function(urlOrSettings, settings) {
+      var opts = typeof urlOrSettings === 'string'
+        ? Object.assign({url: urlOrSettings}, settings || {})
+        : urlOrSettings || {};
+      // Intercept h5viewercfg and kvm/token fetches — return pre-fetched data
+      // so the BMC doesn't generate a new token that invalidates ours.
+      var isTokenFetch = typeof opts.url === 'string' &&
+        (opts.url.indexOf('/api/kvm/token') !== -1 || opts.url.indexOf('/api/settings/media/h5viewercfg') !== -1);
+      if (isTokenFetch && window.__bmcKvmSessionInfo) {
+        __kvmLog('[BmcProxy] Intercepting', opts.url, '— returning pre-fetched session info');
+        var deferred = window.jQuery.Deferred();
+        var fakeXHR = {
+          status: 200,
+          statusText: 'OK',
+          responseJSON: window.__bmcKvmSessionInfo,
+          getResponseHeader: function() { return 'application/json'; }
+        };
+        setTimeout(function() {
+          if (opts.success) opts.success(window.__bmcKvmSessionInfo, 'success', fakeXHR);
+          deferred.resolve(window.__bmcKvmSessionInfo, 'success', fakeXHR);
+        }, 0);
+        var promise = deferred.promise(fakeXHR);
+        promise.success = promise.done;
+        promise.error = promise.fail;
+        return promise;
+      }
+      // Rewrite URL for all other ajax calls
+      if (typeof opts.url === 'string') {
+        opts.url = __rewriteUrl(opts.url);
+      }
+      return origAjax.call(this, opts);
+    };
+    __kvmLog('[BmcProxy] jQuery.ajax patched for URL rewriting + token interception');
+  }, 50);
+})();
+
+// --- XMLHttpRequest override (three layers) ---
+// Layer 1: Wrap the constructor so every new instance gets a patched .open
+// Layer 2: Override prototype.open with Object.defineProperty (non-configurable)
+// Layer 3: Override prototype.send to catch anything that slipped through
+(function() {
+  var nativeOpen = XMLHttpRequest.prototype.open;
+  var nativeSend = XMLHttpRequest.prototype.send;
+
+  function patchedOpen(method, url) {
+    var args = Array.prototype.slice.call(arguments);
+    var rw = __rewriteUrl(url);
+    if (rw !== url) {
+      __kvmLog('[BmcProxy] XHR rewrite:', url, '→', rw);
+    }
+    args[1] = rw;
+    this.__bmcUrl = rw;
+    this.__bmcOrigUrl = url;
+    return nativeOpen.apply(this, args);
+  }
+
+  // Layer 1: Wrap constructor — each new XHR instance gets its own .open
+  var OrigXHR = window.XMLHttpRequest;
+  window.XMLHttpRequest = function() {
+    var xhr = new OrigXHR();
+    xhr.open = patchedOpen;
+    return xhr;
+  };
+  window.XMLHttpRequest.prototype = OrigXHR.prototype;
+  window.XMLHttpRequest.UNSENT = 0;
+  window.XMLHttpRequest.OPENED = 1;
+  window.XMLHttpRequest.HEADERS_RECEIVED = 2;
+  window.XMLHttpRequest.LOADING = 3;
+  window.XMLHttpRequest.DONE = 4;
+
+  // Layer 2: Lock prototype.open so even direct prototype calls are caught
+  try {
+    Object.defineProperty(OrigXHR.prototype, 'open', {
+      get: function() { return patchedOpen; },
+      set: function(fn) {
+        __kvmLog('[BmcProxy] blocked XHR.open re-wrap attempt');
+      },
+      configurable: false
+    });
+    __kvmLog('[BmcProxy] XHR.prototype.open locked via defineProperty');
+  } catch(e) {
+    console.warn('[BmcProxy] defineProperty on XHR.prototype.open failed:', e.message);
+    // Fallback: plain assignment
+    OrigXHR.prototype.open = patchedOpen;
+  }
+
+  // Layer 3: Override send to detect any XHR where open bypassed our rewrite
+  OrigXHR.prototype.send = function(body) {
+    if (this.__bmcOrigUrl === undefined) {
+      __kvmLog('[BmcProxy] send() bypassed our open! readyState=' + this.readyState);
+    }
+    return nativeSend.apply(this, arguments);
+  };
+})();
+
+// --- Web Worker URL override ---
+// The viewer spawns Web Workers (e.g. decode_worker.js) using root-relative
+// paths like new Worker('/libs/kvm/ast/decode_worker.js').  The browser
+// fetches the worker script directly (not via XHR/fetch), so the XHR/fetch
+// overrides above do not intercept it.  We intercept the Worker constructor
+// so that worker script URLs are also rewritten through our asset proxy.
+// This also ensures that when the worker makes requests, the Referer header
+// contains the correctly token-prefixed proxy URL.
+(function() {
+  if (typeof window.Worker === 'undefined') return;
+  var OrigWorker = window.Worker;
+  window.Worker = function(url, opts) {
+    var rw = __rewriteUrl(url);
+    if (rw !== url) {
+      __kvmLog('[BmcProxy] Worker rewrite:', url, '→', rw);
+    }
+    return new OrigWorker(rw, opts);
+  };
+  window.Worker.prototype = OrigWorker.prototype;
+})();
+</script>
+<style>
+.remote-view { height: 800px !important; }
+</style>

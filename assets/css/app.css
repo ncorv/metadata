@@ -1,0 +1,712 @@
+/* Metadata Dashboard Styles */
+:root {
+  --color-bg: #f8f9fa;
+  --color-surface: #ffffff;
+  --color-border: #dee2e6;
+  --color-text: #212529;
+  --color-text-muted: #6c757d;
+  --color-primary: #1b3a5c;
+  --color-primary-light: #2e5a88;
+  --color-success: #198754;
+  --color-warning: #ffc107;
+  --color-danger: #dc3545;
+  --color-info: #0dcaf0;
+  --color-created: #0d6efd;
+  --color-provisioned: #ffc107;
+  --color-deployed: #198754;
+  --color-error: #dc3545;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--color-bg);
+  color: var(--color-text);
+  line-height: 1.5;
+}
+
+/* Layout */
+.container { max-width: 1200px; margin: 0 auto; padding: 0 1rem; }
+.nav { background: var(--color-primary); color: #fff; padding: 0.75rem 0; }
+.nav .container { display: flex; align-items: center; gap: 2rem; }
+.nav a { color: rgba(255,255,255,0.8); text-decoration: none; font-size: 0.875rem; }
+.nav a:hover, .nav a.active { color: #fff; }
+.nav .brand { font-weight: 700; font-size: 1.125rem; color: #fff; }
+
+.page-header { padding: 1.5rem 0 1rem; display: flex; justify-content: space-between; align-items: center; }
+.page-header h1 { font-size: 1.5rem; font-weight: 600; }
+
+/* Cards */
+.card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 0.5rem; margin-bottom: 1rem; }
+.card-header { padding: 0.75rem 1rem; border-bottom: 1px solid var(--color-border); font-weight: 600; background: #f8f9fa; border-radius: 0.5rem 0.5rem 0 0; }
+.card-body { padding: 1rem; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid var(--color-border); font-size: 0.8125rem; text-transform: uppercase; color: var(--color-text-muted); font-weight: 600; }
+td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--color-border); font-size: 0.875rem; }
+tr:hover td { background: rgba(0,0,0,0.02); }
+
+/* Status chips */
+.status { display: inline-block; padding: 0.125rem 0.5rem; border-radius: 1rem; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+.status-created { background: #e7f1ff; color: var(--color-created); }
+.status-provisioned { background: #fff3cd; color: #997404; }
+.status-deployed { background: #d1e7dd; color: var(--color-deployed); }
+.status-error { background: #f8d7da; color: var(--color-danger); }
+
+/* VM state status chips */
+.status-running { background: #dcfce7; color: #166534; }
+.status-stopped { background: #f3f4f6; color: #4b5563; }
+.status-paused { background: #fef3c7; color: #92400e; }
+.status-suspended { background: #ede9fe; color: #5b21b6; }
+.status-crashed { background: #fee2e2; color: #991b1b; }
+.status-unknown { background: #f3f4f6; color: #4b5563; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.375rem 0.75rem; border: 1px solid transparent; border-radius: 0.375rem; font-size: 0.875rem; cursor: pointer; text-decoration: none; font-weight: 500; transition: all 0.15s; }
+.btn:hover { opacity: 0.9; }
+.btn-primary { background: var(--color-primary); color: #fff; }
+.btn-danger { background: var(--color-danger); color: #fff; }
+.btn-success { background: var(--color-success); color: #fff; }
+.btn-warning { background: var(--color-warning); color: #000; }
+.btn-outline { background: transparent; border-color: var(--color-border); color: var(--color-text); }
+.btn-outline:hover { background: var(--color-bg); }
+.btn-sm { padding: 0.25rem 0.5rem; font-size: 0.8125rem; }
+.btn-group { display: flex; gap: 0.25rem; }
+
+/* Forms */
+.form-group { margin-bottom: 1rem; }
+.form-label { display: block; margin-bottom: 0.25rem; font-weight: 500; font-size: 0.875rem; }
+.form-input { width: 100%; padding: 0.375rem 0.75rem; border: 1px solid var(--color-border); border-radius: 0.375rem; font-size: 0.875rem; line-height: 1.5; }
+.form-input:focus { outline: none; border-color: var(--color-primary-light); box-shadow: 0 0 0 3px rgba(30,90,136,0.15); }
+.form-hint { font-size: 0.75rem; color: var(--color-text-muted); margin-top: 0.125rem; }
+.form-error { color: var(--color-danger); font-size: 0.8125rem; margin-top: 0.125rem; }
+.form-check { display: flex; align-items: center; gap: 0.5rem; }
+.form-check input[type="checkbox"] { width: 1rem; height: 1rem; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+.form-section { border: 1px solid var(--color-border); border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem; }
+.form-section-title { font-weight: 600; margin-bottom: 0.75rem; font-size: 1rem; color: var(--color-primary); cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+.form-section-title::after { content: "▼"; font-size: 0.75rem; transition: transform 0.2s; }
+.form-section.collapsed .form-section-title::after { transform: rotate(-90deg); }
+.form-section.collapsed .form-section-body { display: none; }
+
+/* Detail view */
+.detail-grid { display: grid; grid-template-columns: 200px 1fr; gap: 0.5rem 1rem; }
+.detail-label { font-weight: 600; font-size: 0.8125rem; color: var(--color-text-muted); text-transform: uppercase; }
+.detail-value { font-size: 0.875rem; word-break: break-all; }
+
+/* Flash messages */
+.flash { padding: 0.75rem 1rem; border-radius: 0.375rem; margin-bottom: 1rem; font-size: 0.875rem; }
+.flash-info { background: #cff4fc; color: #055160; }
+.flash-error { background: #f8d7da; color: #842029; }
+
+/* Timeline and Pipeline are rendered by MUI React components (hooks/timeline.js).
+   Styles for those islands are managed entirely by the MUI theme — no CSS needed here. */
+
+/* Provisioning cards */
+.provision-card { border: 1px solid var(--color-border); border-radius: 0.5rem; padding: 1rem; margin-bottom: 0.75rem; background: var(--color-surface); }
+.provision-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+.provision-card-mac { font-weight: 700; font-family: monospace; }
+.provision-card-meta { font-size: 0.8125rem; color: var(--color-text-muted); }
+
+/* Responsive */
+@media (max-width: 768px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .detail-grid { grid-template-columns: 1fr; }
+  .page-header { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+}
+
+/* Dark theme */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #1a1a1a;
+    --color-surface: #2d2d2d;
+    --color-border: #404040;
+    --color-text: #e4e4e7;
+    --color-text-muted: #a1a1a6;
+    --color-primary: #3d5a7f;
+    --color-primary-light: #5b7ba3;
+    --color-success: #4ade80;
+    --color-warning: #fbbf24;
+    --color-danger: #f87171;
+    --color-info: #22d3ee;
+    --color-created: #60a5fa;
+    --color-provisioned: #fbbf24;
+    --color-deployed: #4ade80;
+    --color-error: #f87171;
+  }
+
+  body {
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  /* Navigation */
+  .nav {
+    background: #0d1117;
+    color: #fff;
+  }
+
+  .nav a {
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  .nav a:hover,
+  .nav a.active {
+    color: #fff;
+  }
+
+  /* Cards */
+  .card-header {
+    background: #3d3d3d;
+    border-bottom-color: var(--color-border);
+  }
+
+  /* Tables */
+  tr:hover td {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  /* Status chips */
+  .status-created {
+    background: rgba(96, 165, 250, 0.2);
+    color: #60a5fa;
+  }
+
+  .status-provisioned {
+    background: rgba(251, 191, 36, 0.2);
+    color: #fbbf24;
+  }
+
+  .status-deployed {
+    background: rgba(74, 222, 128, 0.2);
+    color: #4ade80;
+  }
+
+  .status-error {
+    background: rgba(248, 113, 113, 0.2);
+    color: #f87171;
+  }
+
+  /* VM state status chips (dark) */
+  .status-running { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+  .status-stopped { background: rgba(156, 163, 175, 0.2); color: #9ca3af; }
+  .status-paused { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+  .status-suspended { background: rgba(139, 92, 246, 0.2); color: #a78bfa; }
+  .status-crashed { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+  .status-unknown { background: rgba(156, 163, 175, 0.2); color: #9ca3af; }
+
+  /* Buttons */
+  .btn-outline {
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+
+  .btn-outline:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  /* Forms */
+  .form-input {
+    background: #3d3d3d;
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+
+  .form-input:focus {
+    border-color: var(--color-primary-light);
+    box-shadow: 0 0 0 3px rgba(91, 123, 163, 0.2);
+  }
+
+  .form-section {
+    border-color: var(--color-border);
+    background: #2d2d2d;
+  }
+
+  .form-section-title {
+    color: var(--color-primary-light);
+  }
+
+  /* Flash messages */
+  .flash-info {
+    background: rgba(34, 211, 238, 0.2);
+    color: #22d3ee;
+  }
+
+  .flash-error {
+    background: rgba(248, 113, 113, 0.2);
+    color: #fca5a5;
+  }
+
+  /* Provision card */
+  .provision-card {
+    background: #2d2d2d;
+    border-color: var(--color-border);
+  }
+
+  /* YAML Editor */
+  .yaml-validation-capsule {
+    letter-spacing: 0.01em;
+  }
+
+  .yaml-capsule-valid {
+    background: rgba(74, 222, 128, 0.2);
+    color: #86efac;
+    border: 1px solid rgba(74, 222, 128, 0.4);
+  }
+
+  .yaml-capsule-error {
+    background: rgba(248, 113, 113, 0.2);
+    color: #fca5a5;
+    border: 1px solid rgba(248, 113, 113, 0.4);
+  }
+
+  /* Editor container box — border tracks dark theme but interior stays light */
+  .yaml-editor-container {
+    border-color: var(--color-border);
+  }
+
+  /* Force the CodeMirror editor itself back to light colours */
+  .yaml-editor-container .cm-editor,
+  .yaml-editor-container .cm-scroller,
+  .yaml-editor-container .cm-content {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .yaml-editor-container .cm-gutters {
+    background: #f8f9fa !important;
+    border-right-color: #dee2e6 !important;
+    color: #6c757d !important;
+  }
+
+  .yaml-editor-container .cm-activeLineGutter {
+    background: #e8f0f8 !important;
+  }
+
+  .yaml-editor-container .cm-activeLine {
+    background: rgba(27, 58, 92, 0.04) !important;
+  }
+
+  .yaml-editor-container .cm-cursor,
+  .yaml-editor-container .cm-dropCursor {
+    border-left-color: #1b3a5c !important;
+  }
+
+  .yaml-editor-container .cm-selectionBackground,
+  .yaml-editor-container .cm-content ::selection {
+    background: rgba(27, 58, 92, 0.15) !important;
+  }
+
+  /* Force XML editor back to light colours in dark OS mode */
+  .xml-editor-container .cm-editor,
+  .xml-editor-container .cm-scroller,
+  .xml-editor-container .cm-content {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .xml-editor-container .cm-gutters {
+    background: #f8f9fa !important;
+    border-right-color: #dee2e6 !important;
+    color: #6c757d !important;
+  }
+
+  .xml-editor-container .cm-activeLineGutter {
+    background: #e8f0f8 !important;
+  }
+
+  .xml-editor-container .cm-activeLine {
+    background: rgba(27, 58, 92, 0.04) !important;
+  }
+
+  .xml-editor-container .cm-cursor,
+  .xml-editor-container .cm-dropCursor {
+    border-left-color: #1b3a5c !important;
+  }
+
+  .xml-editor-container .cm-selectionBackground,
+  .xml-editor-container .cm-content ::selection {
+    background: rgba(27, 58, 92, 0.15) !important;
+  }
+
+  /* Floating Minimize/Expand button */
+  .yaml-mini-btn {
+    background: var(--color-primary);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+
+  .yaml-mini-btn:hover {
+    background: var(--color-primary-light);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+  }
+
+  .yaml-mini-btn:active {
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    filter: brightness(0.92);
+  }
+
+  .yaml-mini-btn--minimized {
+    background: #5a5a60;
+  }
+
+  .yaml-mini-btn--minimized:hover {
+    background: #6d6d75;
+  }
+
+  /* Form actions row */
+  .yaml-form-actions {
+    border-top-color: var(--color-border);
+  }
+
+}
+
+/* ===== YAML Cloud-Init Editor ===== */
+
+/* Wrapper for the entire editor widget */
+.yaml-editor-wrapper {
+  position: relative;
+  margin-bottom: 1rem;
+}
+
+/* Validation capsule - pill-shaped status indicator above the editor */
+.yaml-validation-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.875rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  margin-bottom: 0.5rem;
+  transition: background 0.2s ease, color 0.2s ease;
+  letter-spacing: 0.01em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.yaml-capsule-valid {
+  background: #d1e7dd;
+  color: #0a3622;
+  border: 1px solid #a3cfbb;
+}
+
+.yaml-capsule-error {
+  background: #f8d7da;
+  color: #58151c;
+  border: 1px solid #f1aeb5;
+}
+
+/* Editor container box */
+.yaml-editor-container {
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.yaml-editor-container:focus-within {
+  border-color: var(--color-primary-light);
+  box-shadow: 0 0 0 3px rgba(30, 90, 136, 0.15);
+}
+
+/* CodeMirror editor base overrides */
+.yaml-editor-container .cm-editor {
+  min-height: 280px;
+  max-height: 340px;
+  overflow-y: auto;
+  transition: max-height 0.3s ease, min-height 0.3s ease;
+  background: var(--color-surface);
+}
+
+/* Expanded state - triggered when user focuses editor */
+.yaml-editor-expanded .yaml-editor-container .cm-editor {
+  min-height: 500px;
+  max-height: 85vh;
+}
+
+/* Minimized state - editor hugs its content, no scrollbar */
+.yaml-editor-minimized .yaml-editor-container .cm-editor {
+  min-height: 0;
+  max-height: none;
+  height: auto;
+  overflow: hidden;
+}
+
+.yaml-editor-minimized .yaml-editor-container .cm-scroller {
+  overflow: hidden !important;
+}
+
+.yaml-editor-container .cm-editor.cm-focused {
+  outline: none;
+}
+
+.yaml-editor-container .cm-scroller {
+  overflow-x: auto;
+}
+
+/* Gutter (line numbers) */
+.yaml-editor-container .cm-gutters {
+  background: #f8f9fa;
+  border-right: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  min-width: 2.5rem;
+  user-select: none;
+}
+
+.yaml-editor-container .cm-activeLineGutter {
+  background: #e8f0f8;
+}
+
+/* Active line highlight */
+.yaml-editor-container .cm-activeLine {
+  background: rgba(27, 58, 92, 0.04);
+}
+
+/* Cursor */
+.yaml-editor-container .cm-cursor,
+.yaml-editor-container .cm-dropCursor {
+  border-left-color: var(--color-primary);
+  border-left-width: 2px;
+}
+
+/* Selection */
+.yaml-editor-container .cm-selectionBackground,
+.yaml-editor-container .cm-content ::selection {
+  background: rgba(27, 58, 92, 0.15) !important;
+}
+
+/* YAML syntax token colors */
+/* Keys (property names) */
+.yaml-editor-container .cm-property {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* String values */
+.yaml-editor-container .cm-string {
+  color: #2e7d32;
+}
+
+/* Comments */
+.yaml-editor-container .cm-comment {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* Booleans, numbers, null */
+.yaml-editor-container .cm-atom,
+.yaml-editor-container .cm-number {
+  color: #b5460f;
+}
+
+/* List markers and punctuation */
+.yaml-editor-container .cm-meta,
+.yaml-editor-container .cm-punctuation {
+  color: #5c6370;
+}
+
+/* Matching bracket highlight */
+.yaml-editor-container .cm-matchingBracket {
+  background: rgba(27, 58, 92, 0.12);
+  border-radius: 2px;
+}
+
+/* Search match highlight */
+.yaml-editor-container .cm-searchMatch {
+  background: rgba(255, 193, 7, 0.3);
+  border: 1px solid rgba(255, 193, 7, 0.6);
+}
+
+/* Inline placeholder value [...] — shown for unset keys */
+.yaml-editor-container .cm-placeholder-value {
+  color: rgba(108, 117, 125, 0.5);
+  font-style: italic;
+}
+
+/* When editor has placeholder content, show subtle hint in gutters */
+.yaml-editor-container .cm-line:has(.cm-placeholder-value) .cm-gutterElement {
+  opacity: 0.6;
+}
+
+/* MAC address field styles */
+.yaml-mac-field {
+  margin-bottom: 1rem;
+}
+
+.yaml-mac-display {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+  padding: 0.375rem 0;
+  letter-spacing: 0.05em;
+}
+
+/* Floating Minimize/Expand button — JS sets left/top to track card border */
+.yaml-mini-btn {
+  position: fixed;
+  /* left/top injected by JS (_updateBtnPos) — right edge on card's left border */
+  z-index: 200;
+  width: 99px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.45rem 0;
+  background: var(--color-primary, #1b3a5c);
+  color: #fff;
+  border: none;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+  white-space: nowrap;
+}
+
+.yaml-mini-btn:hover {
+  background: #2a5080;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.28);
+}
+
+.yaml-mini-btn:active {
+  box-shadow: 0 1px 4px rgba(0,0,0,0.18);
+  filter: brightness(0.92);
+}
+
+.yaml-mini-btn--minimized {
+  background: #495057;
+}
+
+.yaml-mini-btn--minimized:hover {
+  background: #343a40;
+}
+
+/* Form actions row */
+.yaml-form-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+/* ===== XML Domain Editor ===== */
+
+.xml-editor-container {
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  background: var(--color-surface);
+}
+
+.xml-editor-container:focus-within {
+  border-color: var(--color-primary-light);
+  box-shadow: 0 0 0 3px rgba(30, 90, 136, 0.15);
+}
+
+.xml-editor-container .cm-editor {
+  background: var(--color-surface);
+}
+
+.xml-editor-container .cm-editor.cm-focused {
+  outline: none;
+}
+
+.xml-editor-container .cm-scroller {
+  overflow-x: auto;
+}
+
+/* Gutter (line numbers) */
+.xml-editor-container .cm-gutters {
+  background: #f8f9fa;
+  border-right: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  min-width: 2.5rem;
+  user-select: none;
+}
+
+.xml-editor-container .cm-activeLineGutter {
+  background: #e8f0f8;
+}
+
+/* Active line highlight */
+.xml-editor-container .cm-activeLine {
+  background: rgba(27, 58, 92, 0.04);
+}
+
+/* Cursor */
+.xml-editor-container .cm-cursor,
+.xml-editor-container .cm-dropCursor {
+  border-left-color: var(--color-primary);
+  border-left-width: 2px;
+}
+
+/* Selection */
+.xml-editor-container .cm-selectionBackground,
+.xml-editor-container .cm-content ::selection {
+  background: rgba(27, 58, 92, 0.15) !important;
+}
+
+/* Matching bracket highlight */
+.xml-editor-container .cm-matchingBracket {
+  background: rgba(27, 58, 92, 0.12);
+  border-radius: 2px;
+}
+
+/* Search match highlight */
+.xml-editor-container .cm-searchMatch {
+  background: rgba(255, 193, 7, 0.3);
+  border: 1px solid rgba(255, 193, 7, 0.6);
+}
+
+/* ── Gate hold controls ────────────────────────────────────────────────────── */
+
+.gate-stage-select {
+  font-size: 0.8rem;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.3rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.gate-stage-select:focus {
+  outline: none;
+  border-color: var(--color-primary-light);
+  box-shadow: 0 0 0 2px rgba(30, 90, 136, 0.15);
+}
+
+.gate-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.gate-badge--armed {
+  background: #fff3cd;
+  color: #856404;
+  border: 1px solid #ffc107;
+}
+
+.gate-badge--holding {
+  background: #f8d7da;
+  color: #842029;
+  border: 1px solid #dc3545;
+}
