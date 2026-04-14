@@ -7,7 +7,7 @@ single POST creates a config + instance. config is the cloud-init definition, in
 ## create config + instance
 
 ```
-curl -s -X POST http://metadata.vm.piss.tech:4000/api/configs \
+curl -s -X POST http://metadata.vm.example.com:4000/api/configs \
   -H "Content-Type: application/json" \
   -d '{
     "config": {
@@ -39,8 +39,8 @@ instance is optional, you can create a config without one and attach an instance
 ## get config
 
 ```
-curl -s http://metadata.vm.piss.tech:4000/api/configs/52:54:00:39:2b:a8
-curl -s http://metadata.vm.piss.tech:4000/api/configs/525400392ba8
+curl -s http://metadata.vm.example.com:4000/api/configs/52:54:00:39:2b:a8
+curl -s http://metadata.vm.example.com:4000/api/configs/525400392ba8
 ```
 
 colons, dashes, dots, or no separators all work.
@@ -48,13 +48,13 @@ colons, dashes, dots, or no separators all work.
 ## list all configs
 
 ```
-curl -s http://metadata.vm.piss.tech:4000/api/configs
+curl -s http://metadata.vm.example.com:4000/api/configs
 ```
 
 ## update config
 
 ```
-curl -s -X PUT http://metadata.vm.piss.tech:4000/api/configs/525400392ba8 \
+curl -s -X PUT http://metadata.vm.example.com:4000/api/configs/525400392ba8 \
   -H "Content-Type: application/json" \
   -d '{
     "config": {
@@ -69,7 +69,7 @@ curl -s -X PUT http://metadata.vm.piss.tech:4000/api/configs/525400392ba8 \
 cascades through all associated tables (users, groups, ssh, ntp, apt, instance, etc).
 
 ```
-curl -s -X DELETE http://metadata.vm.piss.tech:4000/api/configs/525400392ba8
+curl -s -X DELETE http://metadata.vm.example.com:4000/api/configs/525400392ba8
 ```
 
 ## instance endpoints
@@ -77,12 +77,12 @@ curl -s -X DELETE http://metadata.vm.piss.tech:4000/api/configs/525400392ba8
 instances can also be managed directly without touching the config.
 
 ```
-curl -s http://metadata.vm.piss.tech:4000/api/instances
-curl -s http://metadata.vm.piss.tech:4000/api/instances/525400392ba8
-curl -s -X PUT http://metadata.vm.piss.tech:4000/api/instances/525400392ba8 \
+curl -s http://metadata.vm.example.com:4000/api/instances
+curl -s http://metadata.vm.example.com:4000/api/instances/525400392ba8
+curl -s -X PUT http://metadata.vm.example.com:4000/api/instances/525400392ba8 \
   -H "Content-Type: application/json" \
   -d '{"instance": {"distro": "debian", "image_url": "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2"}}'
-curl -s -X DELETE http://metadata.vm.piss.tech:4000/api/instances/525400392ba8
+curl -s -X DELETE http://metadata.vm.example.com:4000/api/instances/525400392ba8
 ```
 
 ## cloud-init endpoints
@@ -90,10 +90,10 @@ curl -s -X DELETE http://metadata.vm.piss.tech:4000/api/instances/525400392ba8
 served to the target machine during provisioning. these are the NoCloud datasource paths that cloud-init expects.
 
 ```
-curl -s http://metadata.vm.piss.tech:4000/boot/userdata?mac=525400392ba8
-curl -s http://metadata.vm.piss.tech:4000/configs/525400392ba8/meta-data
-curl -s http://metadata.vm.piss.tech:4000/configs/525400392ba8/vendor-data
-curl -s http://metadata.vm.piss.tech:4000/configs/525400392ba8/network-config
+curl -s http://metadata.vm.example.com:4000/boot/userdata?mac=525400392ba8
+curl -s http://metadata.vm.example.com:4000/configs/525400392ba8/meta-data
+curl -s http://metadata.vm.example.com:4000/configs/525400392ba8/vendor-data
+curl -s http://metadata.vm.example.com:4000/configs/525400392ba8/network-config
 ```
 
 ## boot endpoints
@@ -101,14 +101,14 @@ curl -s http://metadata.vm.piss.tech:4000/configs/525400392ba8/network-config
 consumed by the ephemeral Alpine and target OS during provisioning.
 
 ```
-curl -s http://metadata.vm.piss.tech:4000/boot/ipxe?mac=525400392ba8
-curl -s http://metadata.vm.piss.tech:4000/boot/config?mac=525400392ba8
-curl -s http://metadata.vm.piss.tech:4000/boot/metadata.apkovl.tar.gz
-curl -s http://metadata.vm.piss.tech:4000/boot/modloop
-curl -s -X POST http://metadata.vm.piss.tech:4000/boot/provisioned?mac=525400392ba8
-curl -s -X POST http://metadata.vm.piss.tech:4000/boot/deployed?mac=525400392ba8
-curl -s -X POST http://metadata.vm.piss.tech:4000/boot/reset?mac=525400392ba8
-curl -s -X POST http://metadata.vm.piss.tech:4000/boot/progress?mac=525400392ba8 \
+curl -s http://metadata.vm.example.com:4000/boot/ipxe?mac=525400392ba8
+curl -s http://metadata.vm.example.com:4000/boot/config?mac=525400392ba8
+curl -s http://metadata.vm.example.com:4000/boot/metadata.apkovl.tar.gz
+curl -s http://metadata.vm.example.com:4000/boot/modloop
+curl -s -X POST http://metadata.vm.example.com:4000/boot/provisioned?mac=525400392ba8
+curl -s -X POST http://metadata.vm.example.com:4000/boot/deployed?mac=525400392ba8
+curl -s -X POST http://metadata.vm.example.com:4000/boot/reset?mac=525400392ba8
+curl -s -X POST http://metadata.vm.example.com:4000/boot/progress?mac=525400392ba8 \
   -H "Content-Type: application/json" -d '{"stage": "image_written"}'
 ```
 
@@ -119,7 +119,7 @@ instance status transitions: `created` → `provisioned` → `deployed`. the eph
 ## re-provisioning
 
 ```
-curl -s -X POST http://metadata.vm.piss.tech:4000/boot/reset?mac=525400392ba8
+curl -s -X POST http://metadata.vm.example.com:4000/boot/reset?mac=525400392ba8
 ```
 
 resets an instance back to `created` so it can PXE boot and provision again from scratch. the reset flushes all DHCP, TFTP, and HTTP history for that MAC so the stream replay only shows the current provisioning cycle, not stale events from the previous deploy. also kills any active provision tracker for the MAC ... the next DHCP DISCOVER spawns a fresh one starting from `:idle`. also clears `provision_stage` back to nil.
@@ -129,7 +129,7 @@ resets an instance back to `created` so it can PXE boot and provision again from
 the provisioning script running on the ephemeral Alpine reports its own progress by curling back at each milestone. this is a separate lane from the tracker's observation chain ... the service can't pause or introspect the bash process, but it records how far the script got so you can see "it downloaded the image but never wrote it" without needing serial console access.
 
 ```
-curl -s -X POST "http://metadata.vm.piss.tech:4000/boot/progress?mac=525400392ba8" \
+curl -s -X POST "http://metadata.vm.example.com:4000/boot/progress?mac=525400392ba8" \
   -H "Content-Type: application/json" -d '{"stage": "modloop_loaded"}'
 ```
 
@@ -159,7 +159,7 @@ each progress callback broadcasts a `{:provision_event, %{subsystem: :script, ev
 SSE endpoint that streams the entire provisioning lifecycle for a MAC in real time. on connect it replays all history from DHCP, TFTP, and HTTP buffers chronologically, then subscribes to PubSub and streams live events as they happen. stage transitions are injected as bookmark events.
 
 ```
-curl -N "http://metadata.vm.piss.tech:4000/boot/stream?mac=525400392ba8"
+curl -N "http://metadata.vm.example.com:4000/boot/stream?mac=525400392ba8"
 ```
 
 quote the URL ... zsh treats `?` as a glob character.
